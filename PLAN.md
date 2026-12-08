@@ -62,7 +62,7 @@ stay cheap at that size. Simple beats clever.
 |---|---|---|
 | Server | **Rust + Axum** | Small memory footprint for weak hardware; one binary in a small Docker image. |
 | Rendering | **`resvg` / `tiny-skia`** | Every editor document compiles to SVG; `resvg` renders it without a browser. |
-| OCR | **`ocrs`** _(spike in M0)_, fallback PaddleOCR English ONNX via `ort` | `ocrs` is pure Rust, built for Latin/English, and adds no native ONNX Runtime to the image. Upstream memeity uses PaddleOCR. |
+| OCR | **PaddleOCR PP-OCRv6 small** via `oar-ocr` (ONNX Runtime through `ort`, linked statically) | Chosen in the M0 spike ([docs/spikes.md](docs/spikes.md)): 97 % vs. 85 % search recall over `ocrs` at the same speed; ~290 MiB peak RAM while OCR runs. Same engine as upstream memeity. |
 | DB | **SQLite** (`sqlx`), FTS5 | Single file next to the library; plenty for <1k memes. |
 | API docs | **`utoipa`** → OpenAPI 3.1, Scalar UI at `/api/docs` | Spec is generated from the handlers, so it can't drift. |
 | MCP | **`rmcp`** (official Rust MCP SDK), Streamable HTTP at `/mcp` | Thin wrapper over the same service layer as REST. |
@@ -243,8 +243,8 @@ previews that same SVG (with the font from `/fonts`), so the preview matches the
 Each milestone is done when its features work through the API, have tests, appear in
 `docs/openapi.json`, and work in the web UI.
 
-- **M0: spikes.** `ocrs` on 20 real memes (accuracy, time, peak RAM) versus PaddleOCR ONNX;
-  `resvg` rendering text+outline+drawing+raw-SVG with the bundled font; Docker image size.
+- **M0: spikes.** ~~`ocrs` on 20 real memes (accuracy, time, peak RAM) versus PaddleOCR ONNX~~
+  (done: PaddleOCR, see `docs/spikes.md`); `resvg` rendering text+outline+drawing+raw-SVG with the bundled font; Docker image size.
   Results go in `docs/spikes.md` and pick the OCR engine.
 - **M1: skeleton.** Cargo + SvelteKit + flake dev shell + Dockerfile + CI (fmt, clippy, tests,
   OpenAPI drift check). Auth. `/health`, `/info`, `/api/docs`. Deploy an empty instance to
