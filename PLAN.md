@@ -35,13 +35,13 @@ stay cheap at that size. Simple beats clever.
 | Search | Filename/title + OCR text + tags + notes, via SQLite FTS5. Result order is configurable: relevance, newest, oldest, most copied, or title. |
 | OCR | English only. Runs on the server, once per image. Manual corrections win over re-OCR. |
 | Trash | Deleted memes go to trash; restore or purge; auto-purge after N days (configurable, default 30). |
-| Share links | Public read-only link per meme, revocable. Copying is the primary action, sharing is secondary. |
+| Share links | Public read-only link per meme. Every link has an expiry chosen at creation (default 7 days) and can also be revoked early. Expired links return 410. Copying is the primary action, sharing is secondary. |
 | Import from link | X, Reddit, Bluesky, Imgur post URL → every image saved at full size, named after the post. |
 | Editor | Layers: image, text, shape (rect/ellipse/line/arrow), drawing (with an eraser that only touches drawings), **raw SVG**. Move/resize/rotate, undo/redo every step, crop, rotate, canvas resize (e.g. add a caption bar). |
 | Templates | User-defined layered documents with placeholder slots, used to start new memes (§6). |
 | Export/import | Whole library as one zip (images + JSON metadata + editor documents + templates), importable into another instance. |
 | API | REST + OpenAPI 3.1 generated from code, interactive docs, agent guide, MCP endpoint. |
-| UI | Phone-friendly, installable PWA, own design built on one published design system (§9 F-DESIGN). English only. |
+| UI | Phone-friendly, installable PWA (desktop + Android; iOS is not a target), own design built on one published design system (§9 F-DESIGN). English only. |
 
 ### Out (on purpose)
 
@@ -141,7 +141,7 @@ GET/POST/PATCH/DELETE /folders     nested; rename/move mirror on disk
 GET/POST/PATCH/DELETE /tags        name, color
 
 # sharing
-POST   /memes/{id}/share  DELETE /memes/{id}/share
+POST   /memes/{id}/share {expires_in}  GET /shares  DELETE /shares/{token}
 GET    /s/{token}                  public image (no auth)
 
 # editor
@@ -260,11 +260,10 @@ Each milestone is done when its features work through the API, have tests, appea
 
 ## 9. Open follow-ups
 
+Unanswered items use the recommendation.
+
 - **F-DESIGN**: which published design system? Recommendation: **Material Design 3** (fits a
   phone-first, Android-installable PWA; full public spec for color, type, components). Others:
   Apple HIG-style, IBM Carbon, GitHub Primer, Fluent 2.
 - **F-FONT**: the one bundled font. Recommendation: **Anton** (free Impact-style meme font,
   SIL OFL). For a plain sans instead: Inter.
-- **F-SHARE**: should share links expire, or only be revoked by hand?
-- **F-IOS**: the Web Share Target API works on Android (Chrome) only. iOS users would upload
-  through the page or the share sheet → "Save to Files". Is that OK?
