@@ -1,0 +1,18 @@
+[workspace]
+members = ["server"]
+exclude = ["spikes"]
+resolver = "3"
+
+[workspace.package]
+edition = "2024"
+license = "AGPL-3.0-only"
+
+[profile.release]
+strip = true
+lto = "thin"
+
+# Argon2 is unbearably slow unoptimized (tests hash passwords).
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3

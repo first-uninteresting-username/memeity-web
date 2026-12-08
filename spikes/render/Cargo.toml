@@ -1,0 +1,17 @@
+[package]
+name = "render-spike"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Standalone: not part of the app workspace.
+[workspace]
+
+[profile.release]
+strip = true
+
+[dependencies]
+anyhow = "1.0.105"
+base64 = "0.23.1"
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp"] }
+resvg = "0.51.0"

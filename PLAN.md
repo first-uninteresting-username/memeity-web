@@ -62,7 +62,7 @@ stay cheap at that size. Simple beats clever.
 |---|---|---|
 | Server | **Rust + Axum** | Small memory footprint for weak hardware; one binary in a small Docker image. |
 | Rendering | **`resvg` / `tiny-skia`** | Every editor document compiles to SVG; `resvg` renders it without a browser. |
-| OCR | **`ocrs`** _(spike in M0)_, fallback PaddleOCR English ONNX via `ort` | `ocrs` is pure Rust, built for Latin/English, and adds no native ONNX Runtime to the image. Upstream memeity uses PaddleOCR. |
+| OCR | **PaddleOCR PP-OCRv6 small** via `oar-ocr` (ONNX Runtime through `ort`, linked statically) | Chosen in the M0 spike ([docs/spikes.md](docs/spikes.md)): 97 % vs. 85 % search recall over `ocrs` at the same speed; ~290 MiB peak RAM while OCR runs. Same engine as upstream memeity. |
 | DB | **SQLite** (`sqlx`), FTS5 | Single file next to the library; plenty for <1k memes. |
 | API docs | **`utoipa`** → OpenAPI 3.1, Scalar UI at `/api/docs` | Spec is generated from the handlers, so it can't drift. |
 | MCP | **`rmcp`** (official Rust MCP SDK), Streamable HTTP at `/mcp` | Thin wrapper over the same service layer as REST. |
@@ -113,7 +113,13 @@ One data volume (`/data` in the container):
     use `Authorization: Bearer`.
   - Long-lived API tokens can be created/revoked in settings. They have full permissions.
   - HTTP Basic with the password is also accepted, so `curl -u :password` works.
-  - Login is rate-limited. Share links and `/health` are the only unauthenticated routes.
+  - Login is rate-limited: 5 failed password checks per minute, counted globally (one user;
+    client IPs behind the ingress aren't trustworthy), then `429` + `Retry-After`.
+  - Unauthenticated routes: share links, `/health`, the spec and docs, and the auth entry
+    points (`GET /auth/session`, `POST /auth/login`, `POST /auth/setup` until a password is
+    set). A test checks every other operation in the spec rejects anonymous calls.
+  - Without `MEMEITY_PASSWORD`, the first visitor sets the password (`POST /auth/setup`).
+    Changing the env var replaces the password at startup and signs out browser sessions.
 - Errors: RFC 9457 `application/problem+json`. Lists: cursor pagination.
 - Editor writes use the document `revision` with `If-Match`; a stale write gets `409` and the
   client reloads. There is no live collaboration.
@@ -243,12 +249,13 @@ previews that same SVG (with the font from `/fonts`), so the preview matches the
 Each milestone is done when its features work through the API, have tests, appear in
 `docs/openapi.json`, and work in the web UI.
 
-- **M0: spikes.** `ocrs` on 20 real memes (accuracy, time, peak RAM) versus PaddleOCR ONNX;
-  `resvg` rendering text+outline+drawing+raw-SVG with the bundled font; Docker image size.
-  Results go in `docs/spikes.md` and pick the OCR engine.
+- **M0: spikes.** ✅ Done 2026-12-08, see [`docs/spikes.md`](docs/spikes.md): OCR engine
+  (PaddleOCR), `resvg` rendering of every layer type with the bundled font (preview matches
+  export), Docker image size estimated (~140 MiB; measured in M1).
 - **M1: skeleton.** Cargo + SvelteKit + flake dev shell + Dockerfile + CI (fmt, clippy, tests,
   OpenAPI drift check). Auth. `/health`, `/info`, `/api/docs`. Deploy an empty instance to
-  Orchard.
+  Orchard. _Status 2026-12-08: built and tested locally; the Docker build and the Orchard
+  deploy haven't run yet (no container runtime on the dev host)._
 - **M2: library.** Upload, real folder tree, watcher/rescan, thumbnails, metadata, tags,
   folders, trash, FTS search with sorts, copy counter. Web: grid, search, folders, tags,
   upload/paste/drop, copy.
@@ -264,6 +271,12 @@ Unanswered items use the recommendation.
 
 - **F-DESIGN**: which published design system? Recommendation: **Material Design 3** (fits a
   phone-first, Android-installable PWA; full public spec for color, type, components). Others:
-  Apple HIG-style, IBM Carbon, GitHub Primer, Fluent 2.
+  Apple HIG-style, IBM Carbon, GitHub Primer, Fluent 2. M1 uses M3 tokens (color roles, type
+  and shape scales) in `web/src/app.css` with hand-written components and system fonts;
+  whether to adopt a component library is decided in M2.
 - **F-FONT**: the one bundled font. Recommendation: **Anton** (free Impact-style meme font,
-  SIL OFL). For a plain sans instead: Inter.
+  SIL OFL). For a plain sans instead: Inter. Used for the M0 render spike; the file lives in
+  `assets/fonts/`.
+- **F-EMOJI**: Anton has no emoji, and memes use them in captions. Recommendation: also bundle
+  a monochrome emoji font (Noto Emoji, OFL) as a glyph *fallback only*, so it is not a second
+  font choice (§2 Out). Check resvg's color-emoji support before picking a color font.

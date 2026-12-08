@@ -1,0 +1,24 @@
+[package]
+name = "ocr-spike"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Standalone: not part of the app workspace.
+[workspace]
+
+[features]
+default = ["ocrs", "paddle"]
+ocrs = ["dep:ocrs", "dep:rten"]
+paddle = ["dep:oar-ocr"]
+
+[dependencies]
+anyhow = "1.0.105"
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
+oar-ocr = { version = "0.10", optional = true }
+ocrs = { version = "0.14", optional = true }
+rten = { version = "0.28.0", optional = true }
+serde_json = "1.0.157"
+
+[profile.release]
+strip = true
