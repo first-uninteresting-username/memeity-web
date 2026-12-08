@@ -244,7 +244,7 @@
           "folders"
         ],
         "summary": "All folders, sorted by path (build the tree from `parent_id`).",
-        "operationId": "list",
+        "operationId": "list_folders",
         "responses": {
           "200": {
             "content": {
@@ -265,7 +265,7 @@
           "folders"
         ],
         "summary": "Create a folder (and its directory).",
-        "operationId": "create",
+        "operationId": "create_folder",
         "requestBody": {
           "content": {
             "application/json": {
@@ -304,7 +304,7 @@
           "folders"
         ],
         "summary": "Delete a folder and its directory.",
-        "operationId": "delete",
+        "operationId": "delete_folder",
         "parameters": [
           {
             "name": "id",
@@ -351,7 +351,7 @@
           "folders"
         ],
         "summary": "Rename or move a folder with everything in it.",
-        "operationId": "update",
+        "operationId": "update_folder",
         "parameters": [
           {
             "name": "id",
@@ -429,7 +429,7 @@
           "memes"
         ],
         "summary": "Reconcile the database with the library folder now (also runs on its own after changes\non disk and every 10 minutes).",
-        "operationId": "rescan",
+        "operationId": "rescan_library",
         "responses": {
           "200": {
             "content": {
@@ -449,7 +449,7 @@
           "memes"
         ],
         "summary": "List or search memes.",
-        "operationId": "list",
+        "operationId": "list_memes",
         "parameters": [
           {
             "name": "q",
@@ -556,7 +556,7 @@
           "memes"
         ],
         "summary": "Upload images. Each file is reported separately; one bad file doesn't fail the others.",
-        "operationId": "upload",
+        "operationId": "upload_memes",
         "requestBody": {
           "content": {
             "multipart/form-data": {
@@ -589,7 +589,7 @@
           "memes"
         ],
         "summary": "Apply one action to many memes.",
-        "operationId": "bulk",
+        "operationId": "bulk_update_memes",
         "requestBody": {
           "content": {
             "application/json": {
@@ -637,7 +637,7 @@
           "memes"
         ],
         "summary": "Get a meme (also works for memes in the trash).",
-        "operationId": "get",
+        "operationId": "get_meme",
         "parameters": [
           {
             "name": "id",
@@ -674,7 +674,7 @@
           "memes"
         ],
         "summary": "Move a meme to the trash.",
-        "operationId": "delete",
+        "operationId": "trash_meme",
         "parameters": [
           {
             "name": "id",
@@ -705,7 +705,7 @@
           "memes"
         ],
         "summary": "Update a meme's metadata, title (renames the file) or folder (moves the file).",
-        "operationId": "update",
+        "operationId": "update_meme",
         "parameters": [
           {
             "name": "id",
@@ -763,7 +763,7 @@
           "memes"
         ],
         "summary": "Record that the meme was copied (feeds `sort=most_copied`).",
-        "operationId": "copied",
+        "operationId": "record_copy",
         "parameters": [
           {
             "name": "id",
@@ -802,7 +802,7 @@
           "memes"
         ],
         "summary": "The image file (original bytes, or converted with `format`).",
-        "operationId": "file",
+        "operationId": "get_meme_file",
         "parameters": [
           {
             "name": "id",
@@ -849,7 +849,7 @@
           "memes"
         ],
         "summary": "A thumbnail: JPEG, or PNG when the image has transparency.",
-        "operationId": "thumb",
+        "operationId": "get_meme_thumb",
         "parameters": [
           {
             "name": "id",
@@ -897,7 +897,7 @@
           "settings"
         ],
         "summary": "Instance settings.",
-        "operationId": "get",
+        "operationId": "get_settings",
         "responses": {
           "200": {
             "content": {
@@ -915,7 +915,7 @@
           "settings"
         ],
         "summary": "Change settings.",
-        "operationId": "update",
+        "operationId": "update_settings",
         "requestBody": {
           "content": {
             "application/json": {
@@ -954,7 +954,7 @@
           "tags"
         ],
         "summary": "All tags, by name.",
-        "operationId": "list",
+        "operationId": "list_tags",
         "responses": {
           "200": {
             "content": {
@@ -975,7 +975,7 @@
           "tags"
         ],
         "summary": "Create a tag.",
-        "operationId": "create",
+        "operationId": "create_tag",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1023,7 +1023,7 @@
           "tags"
         ],
         "summary": "Delete a tag (memes keep everything else).",
-        "operationId": "delete",
+        "operationId": "delete_tag",
         "parameters": [
           {
             "name": "id",
@@ -1054,7 +1054,7 @@
           "tags"
         ],
         "summary": "Rename or recolor a tag.",
-        "operationId": "update",
+        "operationId": "update_tag",
         "parameters": [
           {
             "name": "id",
@@ -1121,7 +1121,7 @@
           "trash"
         ],
         "summary": "Memes in the trash, most recently trashed first.",
-        "operationId": "trash_list",
+        "operationId": "list_trash",
         "responses": {
           "200": {
             "content": {
@@ -1142,7 +1142,7 @@
           "trash"
         ],
         "summary": "Empty the trash.",
-        "operationId": "empty",
+        "operationId": "empty_trash",
         "responses": {
           "200": {
             "content": {
@@ -1162,7 +1162,7 @@
           "trash"
         ],
         "summary": "Delete a trashed meme for good.",
-        "operationId": "purge",
+        "operationId": "purge_meme",
         "parameters": [
           {
             "name": "id",
@@ -1195,7 +1195,7 @@
           "trash"
         ],
         "summary": "Put a meme back where it was (the root, if its folder is gone).",
-        "operationId": "restore",
+        "operationId": "restore_meme",
         "parameters": [
           {
             "name": "id",
@@ -1472,6 +1472,12 @@
               }
             }
           }
+        ]
+      },
+      "FileFormat": {
+        "type": "string",
+        "enum": [
+          "png"
         ]
       },
       "Folder": {

@@ -1,0 +1,80 @@
+// Shared UI state: folders, tags, the drawer, snackbar messages, and actions that more than
+// one screen uses (upload, copy). All data comes from the API.
+import { api, errorText } from '#lib/api/client.js';
+import type { components } from '#lib/api/schema.js';
+
+export type Meme = components['schemas']['Meme'];
+export type Folder = components['schemas']['Folder'];
+export type Tag = components['schemas']['Tag'];
+export type UploadResult = components['schemas']['UploadResult'];
+export type Sort = components['schemas']['Sort'];
+
+class Library {
+	folders = $state<Folder[]>([]);
+	tags = $state<Tag[]>([]);
+	drawerOpen = $state(false);
+	message = $state<{ text: string; id: number } | null>(null);
+	/** Bumped after changes that should reload the meme grid. */
+	version = $state(0);
+
+	async refresh() {
+		const [f, t] = await Promise.all([api.GET('/api/v1/folders'), api.GET('/api/v1/tags')]);
+		if (f.data) this.folders = f.data;
+		if (t.data) this.tags = t.data;
+	}
+
+	changed() {
+		this.version++;
+		this.refresh();
+	}
+
+	toast(text: string) {
+		this.message = { text, id: Date.now() };
+	}
+
+	folderName(id: string | null | undefined) {
+		return this.folders.find((f) => f.id === id)?.path ?? 'Library';
+	}
+
+	/** Uploads files into a folder and reports the outcome in the snackbar. */
+	async upload(files: File[], folderId: string | null) {
+		const images = files.filter((f) => f.size > 0);
+		if (!images.length) return;
+		this.toast(`Uploading ${images.length} ${images.length === 1 ? 'image' : 'images'}…`);
+		const form = new FormData();
+		if (folderId) form.append('folder_id', folderId);
+		for (const f of images) form.append('file', f, f.name || 'pasted image.png');
+		const { data, error } = await api.POST('/api/v1/memes', {
+			body: {} as never,
+			bodySerializer: () => form
+		});
+		if (error || !data) return this.toast(errorText(error));
+		const count = (s: UploadResult['status']) => data.filter((r) => r.status === s).length;
+		const parts = [];
+		if (count('created')) parts.push(`${count('created')} added`);
+		if (count('duplicate')) parts.push(`${count('duplicate')} already in the library`);
+		const rejected = data.filter((r) => r.status === 'rejected');
+		if (rejected.length) parts.push(`${rejected.length} skipped (${rejected[0].error})`);
+		this.toast(parts.join(', ') || 'Nothing uploaded');
+		this.changed();
+	}
+
+	/** Puts the image on the clipboard (as PNG, converted by the server) and counts the copy. */
+	async copy(meme: Meme) {
+		try {
+			// Pass a promise so Safari-style user-activation rules are satisfied.
+			const blob = fetch(`${meme.file_url}?format=png`).then((r) => {
+				if (!r.ok) throw new Error(`HTTP ${r.status}`);
+				return r.blob();
+			});
+			await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+			await api.POST('/api/v1/memes/{id}/copied', { params: { path: { id: meme.id } } });
+			meme.times_copied++;
+			this.toast('Copied');
+		} catch {
+			this.toast('Your browser blocked copying images. Use the download link instead.');
+		}
+	}
+}
+
+export const lib = new Library();

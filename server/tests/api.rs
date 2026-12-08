@@ -356,3 +356,43 @@ fn openapi_spec_is_committed() {
         "docs/openapi.json is out of date: run UPDATE_OPENAPI=1 cargo test -p memeity-server --test api openapi_spec_is_committed"
     );
 }
+
+/// Every `$ref` in the spec points at a schema that exists (generated clients need this).
+#[test]
+fn openapi_refs_resolve() {
+    let spec: Value = serde_json::from_str(&memeity_server::openapi_json()).unwrap();
+    let schemas = spec["components"]["schemas"].as_object().unwrap();
+    fn walk(v: &Value, out: &mut Vec<String>) {
+        match v {
+            Value::Object(m) => {
+                if let Some(Value::String(r)) = m.get("$ref") {
+                    out.push(r.clone());
+                }
+                m.values().for_each(|x| walk(x, out));
+            }
+            Value::Array(a) => a.iter().for_each(|x| walk(x, out)),
+            _ => {}
+        }
+    }
+    let mut refs = Vec::new();
+    walk(&spec, &mut refs);
+    for r in refs {
+        let name = r
+            .strip_prefix("#/components/schemas/")
+            .unwrap_or_else(|| panic!("unexpected $ref {r}"));
+        assert!(schemas.contains_key(name), "unresolved $ref {r}");
+    }
+}
+
+/// Operation ids are unique (generated clients key types by them).
+#[test]
+fn operation_ids_are_unique() {
+    let spec: Value = serde_json::from_str(&memeity_server::openapi_json()).unwrap();
+    let mut seen = std::collections::HashSet::new();
+    for item in spec["paths"].as_object().unwrap().values() {
+        for op in item.as_object().unwrap().values() {
+            let id = op["operationId"].as_str().unwrap();
+            assert!(seen.insert(id.to_string()), "duplicate operationId {id}");
+        }
+    }
+}

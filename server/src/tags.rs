@@ -65,7 +65,7 @@ fn clean_color(color: &str) -> ApiResult<String> {
 }
 
 /// All tags, by name.
-#[utoipa::path(get, path = "/tags", tag = "tags", responses((status = 200, body = Vec<Tag>)))]
+#[utoipa::path(get, operation_id = "list_tags", path = "/tags", tag = "tags", responses((status = 200, body = Vec<Tag>)))]
 pub async fn list(State(state): State<AppState>, _: Authed) -> ApiResult<Json<Vec<Tag>>> {
     Ok(Json(
         sqlx::query_as(concat!(select!(), " ORDER BY t.name COLLATE NOCASE"))
@@ -84,7 +84,7 @@ pub struct NewTag {
 }
 
 /// Create a tag.
-#[utoipa::path(post, path = "/tags", tag = "tags", request_body = NewTag,
+#[utoipa::path(post, operation_id = "create_tag", path = "/tags", tag = "tags", request_body = NewTag,
     responses(
         (status = 201, body = Tag),
         (status = 400, body = Problem, content_type = "application/problem+json"),
@@ -129,7 +129,7 @@ pub struct TagPatch {
 }
 
 /// Rename or recolor a tag.
-#[utoipa::path(patch, path = "/tags/{id}", tag = "tags", params(("id" = String, Path)), request_body = TagPatch,
+#[utoipa::path(patch, operation_id = "update_tag", path = "/tags/{id}", tag = "tags", params(("id" = String, Path)), request_body = TagPatch,
     responses(
         (status = 200, body = Tag),
         (status = 400, body = Problem, content_type = "application/problem+json"),
@@ -168,7 +168,7 @@ pub async fn update(
 }
 
 /// Delete a tag (memes keep everything else).
-#[utoipa::path(delete, path = "/tags/{id}", tag = "tags", params(("id" = String, Path)),
+#[utoipa::path(delete, operation_id = "delete_tag", path = "/tags/{id}", tag = "tags", params(("id" = String, Path)),
     responses((status = 204, description = "Deleted"), (status = 404, body = Problem, content_type = "application/problem+json")))]
 pub async fn delete(
     State(state): State<AppState>,

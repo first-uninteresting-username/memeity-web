@@ -28,11 +28,11 @@ stay cheap at that size. Simple beats clever.
 
 | Feature | Notes |
 |---|---|
-| Library | Upload by file picker, drag-and-drop, paste, and Android share target. Formats: PNG, JPEG, WebP (+ AVIF/HEIC if the decoder is cheap). Re-encoding is allowed. Exact duplicates are rejected by hash. |
+| Library | Upload by file picker, drag-and-drop, paste, and Android share target. Formats: PNG, JPEG, WebP, stored byte for byte (no re-encode; AVIF/HEIC not supported: no cheap pure-Rust decoder). Exact duplicates (SHA-256) are reported as `duplicate`; uploading a trashed image restores it. |
 | Folders | Nested folders that mirror a real folder tree on disk (§4). |
 | Tags | Color-coded, bulk tag/untag, `#tag` in the query. |
 | Metadata | Title, folder, tags, OCR text (user-editable), source URL, notes, favorite, times copied, date added. |
-| Search | Filename/title + OCR text + tags + notes, via SQLite FTS5. Result order is configurable: relevance, newest, oldest, most copied, or title. |
+| Search | Title + tags + OCR text + notes in an SQLite FTS5 **trigram** index: every word or "phrase" must match as a substring (tolerates OCR gluing words, allows partial words); `#tag` filters; words under 3 characters fall back to `LIKE`. Result order: relevance (bm25), newest, oldest, most copied, or title; default order is a setting. |
 | OCR | English only. Runs on the server, once per image. Manual corrections win over re-OCR. |
 | Trash | Deleted memes go to trash; restore or purge; auto-purge after N days (configurable, default 30). |
 | Share links | Public read-only link per meme. Every link has an expiry chosen at creation (default 7 days) and can also be revoked early. Expired links return 410. Copying is the primary action, sharing is secondary. |
@@ -97,6 +97,16 @@ One data volume (`/data` in the container):
   app keeps its tags, OCR text, and documents.
 - Saved edits are new files (originals are never rewritten); the layered document stays in the
   DB and links to the rendered file.
+- All disk+DB changes go through `server/src/library` under one lock. Writes go to a
+  `.memeity-tmp-*` file and are renamed into place; rescans skip dotfiles and symlinks.
+- A file deleted outside the app puts its meme in the trash *without a file*: it can't be
+  restored until the same image reappears (upload or rescan), which restores it with its
+  metadata. Deleting a folder that holds files memeity doesn't manage is refused.
+- The watcher (`notify`) triggers a debounced rescan; a full rescan also runs at startup and
+  every 10 minutes. Rescans hash only files whose size or mtime changed.
+- Thumbnails come in widths 160/320/640 (JPEG, or PNG when the image has alpha), cached
+  under `.memeity/thumbs/` by content hash. `GET /memes/{id}/file?format=png` converts on the
+  server, because browsers can only put PNG on the clipboard.
 
 ## 5. API
 
@@ -258,7 +268,7 @@ Each milestone is done when its features work through the API, have tests, appea
   deploy haven't run yet (no container runtime on the dev host)._
 - **M2: library.** Upload, real folder tree, watcher/rescan, thumbnails, metadata, tags,
   folders, trash, FTS search with sorts, copy counter. Web: grid, search, folders, tags,
-  upload/paste/drop, copy.
+  upload/paste/drop, copy. _Status 2026-12-09: done (PR #2)._
 - **M3: OCR.** Job queue, OCR worker, editable OCR text, processing state in UI.
 - **M4: editor.** Document model, every layer type, canvas ops, history, compile+render, save.
   Web editor with a layer panel and touch-friendly handles. `docs/agents.md` editing guide.

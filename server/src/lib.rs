@@ -70,6 +70,8 @@ impl AppState {
             (`curl -u :password`). Errors are RFC 9457 problem details.",
         license(name = "AGPL-3.0-only", identifier = "AGPL-3.0-only"),
     ),
+    // Schemas used only from query parameters aren't collected automatically.
+    components(schemas(memes::FileFormat, memes::Sort)),
     modifiers(&Security),
     security(("bearer" = []), ("basic" = []), ("cookie" = [])),
     tags(

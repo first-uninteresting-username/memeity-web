@@ -167,7 +167,7 @@ pub struct UploadResult {
 }
 
 /// Upload images. Each file is reported separately; one bad file doesn't fail the others.
-#[utoipa::path(post, path = "/memes", tag = "memes",
+#[utoipa::path(post, operation_id = "upload_memes", path = "/memes", tag = "memes",
     request_body(content = UploadForm, content_type = "multipart/form-data"),
     responses((status = 200, body = Vec<UploadResult>)))]
 pub async fn upload(
@@ -288,7 +288,7 @@ pub struct MemePage {
 }
 
 /// List or search memes.
-#[utoipa::path(get, path = "/memes", tag = "memes", params(ListParams),
+#[utoipa::path(get, operation_id = "list_memes", path = "/memes", tag = "memes", params(ListParams),
     responses((status = 200, body = MemePage), (status = 400, body = Problem, content_type = "application/problem+json")))]
 pub async fn list(
     State(state): State<AppState>,
@@ -387,7 +387,7 @@ pub async fn list(
 // One meme
 
 /// Get a meme (also works for memes in the trash).
-#[utoipa::path(get, path = "/memes/{id}", tag = "memes", params(("id" = String, Path)),
+#[utoipa::path(get, operation_id = "get_meme", path = "/memes/{id}", tag = "memes", params(("id" = String, Path)),
     responses((status = 200, body = Meme), (status = 404, body = Problem, content_type = "application/problem+json")))]
 pub async fn get(State(state): State<AppState>, _: Authed, Path(id): Path<String>) -> ApiResult<Json<Meme>> {
     Ok(Json(load_one(&state, &id).await?))
@@ -415,7 +415,7 @@ pub struct MemePatch {
 }
 
 /// Update a meme's metadata, title (renames the file) or folder (moves the file).
-#[utoipa::path(patch, path = "/memes/{id}", tag = "memes", params(("id" = String, Path)), request_body = MemePatch,
+#[utoipa::path(patch, operation_id = "update_meme", path = "/memes/{id}", tag = "memes", params(("id" = String, Path)), request_body = MemePatch,
     responses(
         (status = 200, body = Meme),
         (status = 400, body = Problem, content_type = "application/problem+json"),
@@ -514,7 +514,7 @@ pub struct Copied {
 }
 
 /// Record that the meme was copied (feeds `sort=most_copied`).
-#[utoipa::path(post, path = "/memes/{id}/copied", tag = "memes", params(("id" = String, Path)),
+#[utoipa::path(post, operation_id = "record_copy", path = "/memes/{id}/copied", tag = "memes", params(("id" = String, Path)),
     responses((status = 200, body = Copied), (status = 404, body = Problem, content_type = "application/problem+json")))]
 pub async fn copied(
     State(state): State<AppState>,
@@ -532,7 +532,7 @@ pub async fn copied(
 }
 
 /// Move a meme to the trash.
-#[utoipa::path(delete, path = "/memes/{id}", tag = "memes", params(("id" = String, Path)),
+#[utoipa::path(delete, operation_id = "trash_meme", path = "/memes/{id}", tag = "memes", params(("id" = String, Path)),
     responses((status = 204, description = "In the trash"), (status = 404, body = Problem, content_type = "application/problem+json")))]
 pub async fn delete(
     State(state): State<AppState>,
@@ -580,7 +580,7 @@ fn image_response(bytes: Vec<u8>, mime: &str, etag: &str, headers: &HeaderMap) -
 }
 
 /// The image file (original bytes, or converted with `format`).
-#[utoipa::path(get, path = "/memes/{id}/file", tag = "memes", params(("id" = String, Path), FileParams),
+#[utoipa::path(get, operation_id = "get_meme_file", path = "/memes/{id}/file", tag = "memes", params(("id" = String, Path), FileParams),
     responses(
         (status = 200, description = "The image", content(("image/png"), ("image/jpeg"), ("image/webp"))),
         (status = 404, body = Problem, content_type = "application/problem+json"),
@@ -618,7 +618,7 @@ pub struct ThumbParams {
 }
 
 /// A thumbnail: JPEG, or PNG when the image has transparency.
-#[utoipa::path(get, path = "/memes/{id}/thumb", tag = "memes", params(("id" = String, Path), ThumbParams),
+#[utoipa::path(get, operation_id = "get_meme_thumb", path = "/memes/{id}/thumb", tag = "memes", params(("id" = String, Path), ThumbParams),
     responses(
         (status = 200, description = "The thumbnail", content(("image/jpeg"), ("image/png"))),
         (status = 404, body = Problem, content_type = "application/problem+json"),
@@ -683,7 +683,7 @@ pub struct BulkResult {
 }
 
 /// Apply one action to many memes.
-#[utoipa::path(post, path = "/memes/bulk", tag = "memes", request_body = BulkRequest,
+#[utoipa::path(post, operation_id = "bulk_update_memes", path = "/memes/bulk", tag = "memes", request_body = BulkRequest,
     responses((status = 200, body = BulkResult), (status = 400, body = Problem, content_type = "application/problem+json"), (status = 404, body = Problem, content_type = "application/problem+json")))]
 pub async fn bulk(
     State(state): State<AppState>,
@@ -743,7 +743,7 @@ pub async fn bulk(
 
 /// Reconcile the database with the library folder now (also runs on its own after changes
 /// on disk and every 10 minutes).
-#[utoipa::path(post, path = "/library/rescan", tag = "memes", responses((status = 200, body = ScanReport)))]
+#[utoipa::path(post, operation_id = "rescan_library", path = "/library/rescan", tag = "memes", responses((status = 200, body = ScanReport)))]
 pub async fn rescan(State(state): State<AppState>, _: Authed) -> ApiResult<Json<ScanReport>> {
     Ok(Json(state.library.rescan().await?))
 }

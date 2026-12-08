@@ -34,7 +34,7 @@ pub async fn load_settings(db: &SqlitePool) -> ApiResult<Settings> {
 }
 
 /// Instance settings.
-#[utoipa::path(get, path = "/settings", tag = "settings", responses((status = 200, body = Settings)))]
+#[utoipa::path(get, operation_id = "get_settings", path = "/settings", tag = "settings", responses((status = 200, body = Settings)))]
 pub async fn get(State(state): State<AppState>, _: Authed) -> ApiResult<Json<Settings>> {
     Ok(Json(load_settings(&state.db).await?))
 }
@@ -47,7 +47,7 @@ pub struct SettingsPatch {
 }
 
 /// Change settings.
-#[utoipa::path(patch, path = "/settings", tag = "settings", request_body = SettingsPatch,
+#[utoipa::path(patch, operation_id = "update_settings", path = "/settings", tag = "settings", request_body = SettingsPatch,
     responses((status = 200, body = Settings), (status = 400, body = Problem, content_type = "application/problem+json")))]
 pub async fn update(
     State(state): State<AppState>,
@@ -82,7 +82,7 @@ pub struct TrashedMeme {
 }
 
 /// Memes in the trash, most recently trashed first.
-#[utoipa::path(get, path = "/trash", tag = "trash", responses((status = 200, body = Vec<TrashedMeme>)))]
+#[utoipa::path(get, operation_id = "list_trash", path = "/trash", tag = "trash", responses((status = 200, body = Vec<TrashedMeme>)))]
 pub async fn trash_list(State(state): State<AppState>, _: Authed) -> ApiResult<Json<Vec<TrashedMeme>>> {
     let rows: Vec<MemeRow> =
         sqlx::query_as("SELECT * FROM memes WHERE trashed_at IS NOT NULL ORDER BY trashed_at DESC")
@@ -108,7 +108,7 @@ pub async fn trash_list(State(state): State<AppState>, _: Authed) -> ApiResult<J
 }
 
 /// Put a meme back where it was (the root, if its folder is gone).
-#[utoipa::path(post, path = "/trash/{id}/restore", tag = "trash", params(("id" = String, Path)),
+#[utoipa::path(post, operation_id = "restore_meme", path = "/trash/{id}/restore", tag = "trash", params(("id" = String, Path)),
     responses((status = 204, description = "Restored"), (status = 409, body = Problem, content_type = "application/problem+json")))]
 pub async fn restore(
     State(state): State<AppState>,
@@ -120,7 +120,7 @@ pub async fn restore(
 }
 
 /// Delete a trashed meme for good.
-#[utoipa::path(delete, path = "/trash/{id}", tag = "trash", params(("id" = String, Path)),
+#[utoipa::path(delete, operation_id = "purge_meme", path = "/trash/{id}", tag = "trash", params(("id" = String, Path)),
     responses((status = 204, description = "Deleted"), (status = 409, body = Problem, content_type = "application/problem+json")))]
 pub async fn purge(
     State(state): State<AppState>,
@@ -137,7 +137,7 @@ pub struct Purged {
 }
 
 /// Empty the trash.
-#[utoipa::path(delete, path = "/trash", tag = "trash", responses((status = 200, body = Purged)))]
+#[utoipa::path(delete, operation_id = "empty_trash", path = "/trash", tag = "trash", responses((status = 200, body = Purged)))]
 pub async fn empty(State(state): State<AppState>, _: Authed) -> ApiResult<Json<Purged>> {
     Ok(Json(Purged {
         purged: state.library.purge_trash(None).await?,

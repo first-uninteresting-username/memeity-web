@@ -62,7 +62,7 @@ async fn one(state: &AppState, id: &str) -> ApiResult<Folder> {
 }
 
 /// All folders, sorted by path (build the tree from `parent_id`).
-#[utoipa::path(get, path = "/folders", tag = "folders", responses((status = 200, body = Vec<Folder>)))]
+#[utoipa::path(get, operation_id = "list_folders", path = "/folders", tag = "folders", responses((status = 200, body = Vec<Folder>)))]
 pub async fn list(State(state): State<AppState>, _: Authed) -> ApiResult<Json<Vec<Folder>>> {
     Ok(Json(all(&state).await?))
 }
@@ -76,7 +76,7 @@ pub struct NewFolder {
 }
 
 /// Create a folder (and its directory).
-#[utoipa::path(post, path = "/folders", tag = "folders", request_body = NewFolder,
+#[utoipa::path(post, operation_id = "create_folder", path = "/folders", tag = "folders", request_body = NewFolder,
     responses((status = 201, body = Folder), (status = 409, body = Problem, content_type = "application/problem+json")))]
 pub async fn create(
     State(state): State<AppState>,
@@ -101,7 +101,7 @@ pub struct FolderPatch {
 }
 
 /// Rename or move a folder with everything in it.
-#[utoipa::path(patch, path = "/folders/{id}", tag = "folders", params(("id" = String, Path)), request_body = FolderPatch,
+#[utoipa::path(patch, operation_id = "update_folder", path = "/folders/{id}", tag = "folders", params(("id" = String, Path)), request_body = FolderPatch,
     responses(
         (status = 200, body = Folder),
         (status = 400, body = Problem, content_type = "application/problem+json"),
@@ -135,7 +135,7 @@ pub struct FolderDeleted {
 }
 
 /// Delete a folder and its directory.
-#[utoipa::path(delete, path = "/folders/{id}", tag = "folders", params(("id" = String, Path), DeleteParams),
+#[utoipa::path(delete, operation_id = "delete_folder", path = "/folders/{id}", tag = "folders", params(("id" = String, Path), DeleteParams),
     responses((status = 200, body = FolderDeleted), (status = 409, description = "Not empty", body = Problem, content_type = "application/problem+json")))]
 pub async fn delete(
     State(state): State<AppState>,
