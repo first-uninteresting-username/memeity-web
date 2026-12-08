@@ -1,7 +1,8 @@
 # memeity-web — plan
 
-Status: **draft, waiting on answers to [Open questions](#open-questions)**. Choices marked
-_(default)_ are what we build if a question stays unanswered.
+Status: **decisions recorded (2026-12-08); a few follow-ups open in [§9](#9-open-follow-ups).**
+This file is the single source of truth for scope and design. Change it in the same commit as
+any change that departs from it.
 
 ## 1. Goal
 
@@ -10,261 +11,260 @@ for the modern era") as a web app. Memes live on **your own server**, not Google
 
 Two parts:
 
-- **Server** — owns everything: storage, metadata, OCR, search, tag suggestions, the layer
-  editor's document model, and rendering. Exposes a documented HTTP API.
-- **Web frontend** — one client of that API. It holds no logic the API does not also
-  expose. Anyone can write another frontend for their instance, and agents can drive the
-  whole app (including editing memes) through the API alone.
+- **Server**: owns everything, including storage, metadata, OCR, search, templates, the
+  layer editor's document model, and rendering. It exposes a documented HTTP API and an
+  MCP endpoint.
+- **Web frontend**: one client of that API, holding no logic the API doesn't also expose.
+  Anyone can write another frontend, and agents can drive the whole app (including editing
+  memes) through the API alone.
 
-### Kept from memeity
+Target: **one user per instance, fewer than ~1k memes, fairly weak hardware** (small VPS or
+container with a fraction of a CPU and well under 1 GB RAM). Every design choice below should
+stay cheap at that size. Simple beats clever.
 
-| Feature | Notes for the web version |
+## 2. Scope
+
+### In
+
+| Feature | Notes |
 |---|---|
-| Meme library | Upload by file picker, drag-and-drop, and paste (`Ctrl+V` in the browser is a paste event, not a shortcut feature). |
-| Filename + OCR search | OCR runs on the server, once per image, stored in the DB. |
-| Smart (semantic) search | CLIP embeddings on the server, optional (see Q-SEARCH). |
-| Tags | Color-coded, bulk tagging, `#tag` in the query. |
-| Tag suggestions | Learned from your own tagging; auto-apply only with "proven" tags; reversible. |
-| Import from link | X, Reddit, Bluesky, Imgur post URL → every image saved full size, named after the post. |
-| Editor | Captions (Impact-style, Arial-style, Times-style + outline), freehand drawing, rect/ellipse/arrow, image stickers, move/resize/rotate, undo every step, eraser that only touches drawings. **New: layers and raw-SVG layers.** |
-| Save as new meme | Original is never modified. |
-| Copy | "Paste to app" becomes "copy image to clipboard" in the browser. |
+| Library | Upload by file picker, drag-and-drop, paste, and Android share target. Formats: PNG, JPEG, WebP (+ AVIF/HEIC if the decoder is cheap). Re-encoding is allowed. Exact duplicates are rejected by hash. |
+| Folders | Nested folders that mirror a real folder tree on disk (§4). |
+| Tags | Color-coded, bulk tag/untag, `#tag` in the query. |
+| Metadata | Title, folder, tags, OCR text (user-editable), source URL, notes, favorite, times copied, date added. |
+| Search | Filename/title + OCR text + tags + notes, via SQLite FTS5. Result order is configurable: relevance, newest, oldest, most copied, or title. |
+| OCR | English only. Runs on the server, once per image. Manual corrections win over re-OCR. |
+| Trash | Deleted memes go to trash; restore or purge; auto-purge after N days (configurable, default 30). |
+| Share links | Public read-only link per meme, revocable. Copying is the primary action, sharing is secondary. |
+| Import from link | X, Reddit, Bluesky, Imgur post URL → every image saved at full size, named after the post. |
+| Editor | Layers: image, text, shape (rect/ellipse/line/arrow), drawing (with an eraser that only touches drawings), **raw SVG**. Move/resize/rotate, undo/redo every step, crop, rotate, canvas resize (e.g. add a caption bar). |
+| Templates | User-defined layered documents with placeholder slots, used to start new memes (§6). |
+| Export/import | Whole library as one zip (images + JSON metadata + editor documents + templates), importable into another instance. |
+| API | REST + OpenAPI 3.1 generated from code, interactive docs, agent guide, MCP endpoint. |
+| UI | Phone-friendly, installable PWA, own design built on one published design system (§9 F-DESIGN). English only. |
 
-### Dropped on purpose
+### Out (on purpose)
 
-- Keyboard shortcuts (global hotkey, `Ctrl+E`, `Ctrl+K`, `Shift+Enter`, …).
-- Google Drive sync — files stay on the server.
-- GIFs — no Tenor search, no GIF upload/playback. Uploads are still images only.
+- Keyboard shortcuts.
+- Google Drive sync.
+- GIFs, video.
+- Smart/semantic (CLIP) search: costly on weak hardware and small libraries don't need it.
+  The search module stays pluggable so it can be added later.
+- Tag suggestions/auto-tagging.
+- Near-duplicate detection.
+- Multiple users, token scopes, webhooks, live collaboration.
+- Importing an existing memeity (Drive) library.
+- Font choice: there is one bundled font (§9 F-FONT).
 
-## 2. Framework evaluation
+## 3. Stack
 
-The server does the heavy work: OCR model inference, CLIP inference, SVG/raster
-compositing, and an image store. The deciding factors are (a) the quality of the SVG
-renderer, (b) ONNX/model inference, (c) packaging on NixOS, (d) an OpenAPI spec generated
-from code so the docs cannot drift.
+| Part | Choice | Why |
+|---|---|---|
+| Server | **Rust + Axum** | Small memory footprint for weak hardware; one binary in a small Docker image. |
+| Rendering | **`resvg` / `tiny-skia`** | Every editor document compiles to SVG; `resvg` renders it without a browser. |
+| OCR | **`ocrs`** _(spike in M0)_, fallback PaddleOCR English ONNX via `ort` | `ocrs` is pure Rust, built for Latin/English, and adds no native ONNX Runtime to the image. Upstream memeity uses PaddleOCR. |
+| DB | **SQLite** (`sqlx`), FTS5 | Single file next to the library; plenty for <1k memes. |
+| API docs | **`utoipa`** → OpenAPI 3.1, Scalar UI at `/api/docs` | Spec is generated from the handlers, so it can't drift. |
+| MCP | **`rmcp`** (official Rust MCP SDK), Streamable HTTP at `/mcp` | Thin wrapper over the same service layer as REST. |
+| Frontend | **SvelteKit SPA** (`adapter-static`), TypeScript, client generated by `openapi-typescript` + `openapi-fetch` | Small bundle; upstream UI is Svelte; static output is served by the server itself. |
+| Packaging | **Dockerfile** (multi-stage: node build → cargo build → slim runtime) | Deployed on Orchard; one container, one volume. |
+| Dev env | `flake.nix` dev shell | Host is NixOS; nothing installed imperatively. |
 
-| Option | SVG rendering | OCR / CLIP | OpenAPI from code | Packaging | Verdict |
-|---|---|---|---|---|---|
-| **Rust — Axum** | `resvg` (reference-quality, no browser, pure Rust) | `ort` (ONNX Runtime) running PaddleOCR + CLIP ONNX models; upstream memeity already does PaddleOCR + CLIP in Rust (Tauri) | `utoipa` + Scalar/Swagger UI | One static-ish binary, trivial NixOS module | **Recommended** |
-| Python — FastAPI | `resvg-py` / CairoSVG | Best ecosystem (PaddleOCR, RapidOCR, open_clip) | Built in, excellent | Heavy; PaddlePaddle/torch on Nix is painful; ~1–2 GB closure | Strong runner-up |
-| TypeScript — Hono on Bun/Node | `@resvg/resvg-js` | `onnxruntime-node` | `@hono/zod-openapi` | Fine; native addons need care on Nix | Good if one language for both halves matters most |
-| Go | No good native SVG renderer | Weak (cgo ONNX bindings) | `huma` | Excellent | Rejected: rendering + ML both weak |
+## 4. Storage
 
-**Recommendation _(default)_:** Rust + Axum + `utoipa` (OpenAPI 3.1) + SQLite (`sqlx`, FTS5)
-+ `ort` (ONNX Runtime) + `resvg`/`tiny-skia` + `image`.
-Why: the editor's whole document compiles to SVG (§5), so `resvg` is the core of the
-product; Rust gives a lean single binary that fits a NixOS module; upstream memeity's
-Rust OCR/CLIP code is a proven reference (GPL-3.0 — see Q-LICENSE).
-
-**Frontend _(default)_:** SvelteKit in SPA mode (`adapter-static`), TypeScript, typed API
-client generated from the server's OpenAPI spec (`openapi-typescript` + `openapi-fetch`).
-Why: upstream memeity's UI is Svelte, so look and components can be ported; SPA output is
-plain static files the server can serve itself. Alternative: React + Vite (bigger
-ecosystem for canvas editors like Konva), not needed because the editor canvas is just
-the server's SVG plus drag handles.
-
-Library choices above are verified with a spike in M0 before committing (OCR crate vs.
-hand-rolled ONNX pipeline, CLIP ONNX export, `resvg` font handling).
-
-## 3. Architecture
+One data volume (`/data` in the container):
 
 ```
-            ┌────────────── server (single binary) ─────────────────────┐
-browser ──▶ │ HTTP API (Axum) ── /api/v1/*  ── OpenAPI at /api/openapi.json │
-agent   ──▶ │   │                                                        │
-            │   ├─ library: memes, tags, import-from-link                │
-            │   ├─ search: FTS5 (filename+OCR+tags) + vector (CLIP)      │
-            │   ├─ jobs: OCR, embed, thumbnail, tag-suggest (worker pool)│
-            │   ├─ editor: documents, layers, history (undo/redo)        │
-            │   └─ render: document → SVG → PNG/WebP/JPEG via resvg      │
-            │ static: serves the built SPA at /                          │
-            └──────────────┬─────────────────────────────────────────────┘
-                           │
-              data dir: blobs/ (content-addressed by sha256), db.sqlite,
-                        models/ (OCR ~30 MB, CLIP ~155 MB), fonts/
+/data
+  library/            ← the human-readable folder tree; app folders == directories
+    reaction/
+      this is fine.webp
+    work/…
+  .memeity/
+    db.sqlite         ← metadata, FTS index, documents, templates, history, jobs
+    thumbs/           ← derived, safe to delete
+    trash/            ← trashed files, original relative path kept in DB
+    assets/           ← sticker images and template-only images
+  fonts/              ← the bundled font (baked into the image, not the volume)
 ```
 
-- **Storage:** originals stored once by sha256 (dedupe on upload); thumbnails derived and
-  cacheable. SQLite holds metadata, OCR text, tags, embeddings, editor documents.
-- **Jobs:** in-process queue persisted in SQLite so work survives restarts. Every meme has
-  a visible processing state (`ocr: pending|done|failed`, `embedding: …`).
-- **Vector search:** brute-force cosine over embeddings in memory _(default)_ — a personal
-  library of tens of thousands of images fits easily; swap for `sqlite-vec` if needed.
-- **Plain folder on disk?** See Q-STORAGE: optionally mirror memes as real files named by
-  their title so the library is browsable without the app.
+- **The folder tree is real.** Creating, renaming, and moving folders or memes in the app does
+  the same on disk. The filename is the meme title (sanitized; collisions get ` (2)`).
+- **Changes made outside the app are picked up.** A filesystem watcher plus a periodic rescan
+  (cheap at <1k files) reconciles by content hash: new file → new meme (queued for OCR); moved or
+  renamed file → same meme, new path; deleted file → meme moved to trash.
+- Each meme has a stable ID in the DB, keyed to its content hash, so moving a file outside the
+  app keeps its tags, OCR text, and documents.
+- Saved edits are new files (originals are never rewritten); the layered document stays in the
+  DB and links to the rendered file.
 
-## 4. API
+## 5. API
 
-- REST + JSON under `/api/v1`. Binary up/downloads use `multipart/form-data` and image
+- REST + JSON under `/api/v1`. Uploads use `multipart/form-data`; images are returned as image
   responses.
-- **OpenAPI 3.1 generated from the code** (`utoipa`), served at `/api/openapi.json`, with
-  an interactive reference at `/api/docs`. CI fails if the committed `docs/openapi.json`
-  differs from the generated one, so the spec is reviewable in diffs.
-- `docs/agents.md` (and `/llms.txt`) — a task-oriented guide for agents: "find a meme",
-  "add a caption", "add an SVG layer", "render and save".
-- Auth: bearer API tokens for agents and scripts, session cookie for the browser (see
-  Q-AUTH).
-- Errors: RFC 9457 problem+json. Lists: cursor pagination. Writes to editor documents use
-  `If-Match` revision numbers (optimistic concurrency), so a human and an agent editing
-  the same document cannot silently overwrite each other.
+- **Spec generated from code** at `/api/openapi.json`, interactive docs at `/api/docs`. The
+  committed `docs/openapi.json` must match the generated spec (CI check), so API changes show up
+  in diffs.
+- `docs/agents.md` + `/llms.txt`: a task-oriented guide ("find a meme", "caption it", "add an
+  SVG layer", "render and save", "start from a template").
+- **Auth (single user):**
+  - One password, set by env var / first-run setup, stored as an Argon2 hash.
+  - `POST /auth/login {password}` → token. The browser keeps it in an HttpOnly cookie; scripts
+    use `Authorization: Bearer`.
+  - Long-lived API tokens can be created/revoked in settings. They have full permissions.
+  - HTTP Basic with the password is also accepted, so `curl -u :password` works.
+  - Login is rate-limited. Share links and `/health` are the only unauthenticated routes.
+- Errors: RFC 9457 `application/problem+json`. Lists: cursor pagination.
+- Editor writes use the document `revision` with `If-Match`; a stale write gets `409` and the
+  client reloads. There is no live collaboration.
 
 ### Endpoint sketch
 
 ```
-# library
-POST   /memes                      upload (multipart, many files)
-POST   /memes/import               {url} → X/Reddit/Bluesky/Imgur post images
-GET    /memes                      list/search: ?q=&tags=&mode=text|smart|hybrid&cursor=
-GET    /memes/{id}                 metadata, OCR text, tags, processing state
-PATCH  /memes/{id}                 rename, set tags, edit OCR text
-DELETE /memes/{id}                 (to trash? see Q-TRASH)
-GET    /memes/{id}/file            original
-GET    /memes/{id}/thumb?w=        thumbnail
-POST   /memes/bulk                 bulk tag/untag/delete
+# auth
+POST   /auth/login   POST /auth/logout   GET/POST/DELETE /auth/tokens
 
-# tags
+# library
+POST   /memes                      upload (multipart, many files, optional folder)
+POST   /memes/import               {url} → X/Reddit/Bluesky/Imgur post images
+GET    /memes                      ?q=&folder=&tags=&favorite=&sort=&cursor=
+GET    /memes/{id}                 metadata, OCR text, tags, processing state
+PATCH  /memes/{id}                 title, folder, tags, ocr_text, notes, favorite, source_url
+POST   /memes/{id}/copied          increment "times copied" (feeds sort=most_copied)
+DELETE /memes/{id}                 → trash
+GET    /memes/{id}/file  GET /memes/{id}/thumb?w=
+POST   /memes/bulk                 move / tag / untag / trash many
+GET    /trash  POST /trash/{id}/restore  DELETE /trash/{id}  DELETE /trash
+
+# folders & tags
+GET/POST/PATCH/DELETE /folders     nested; rename/move mirror on disk
 GET/POST/PATCH/DELETE /tags        name, color
-GET    /tags/suggestions           pending suggestions; POST accept/reject; undo auto-tags
+
+# sharing
+POST   /memes/{id}/share  DELETE /memes/{id}/share
+GET    /s/{token}                  public image (no auth)
 
 # editor
-POST   /documents                  {base_meme_id} → new layered document
-GET    /documents/{id}             full document (layers, canvas, revision)
+POST   /documents                  {base_meme_id} | {template_id, fill?} | {width,height}
+GET    /documents/{id}             layers, canvas, revision
 PUT    /documents/{id}             replace whole document (If-Match)
-POST   /documents/{id}/layers      add layer (any type, incl. raw SVG)
+POST   /documents/{id}/layers      add a layer (any type, incl. raw SVG)
 PATCH  /documents/{id}/layers/{lid}
 DELETE /documents/{id}/layers/{lid}
-POST   /documents/{id}/layers/{lid}/move   reorder
-POST   /documents/{id}/undo | /redo
+POST   /documents/{id}/layers/{lid}/move     {index}
+PATCH  /documents/{id}/canvas      crop / rotate / resize / background
+POST   /documents/{id}/undo  POST /documents/{id}/redo  GET /documents/{id}/revisions
 GET    /documents/{id}/svg         compiled SVG (what the browser previews)
 GET    /documents/{id}/render?format=png|webp|jpeg&scale=
-POST   /documents/{id}/save        → new meme (original untouched), keeps link to document
-POST   /render                     stateless: document JSON in → image out (for agents)
+POST   /documents/{id}/save        → new meme file (or update the meme this doc already produced)
+POST   /render                     stateless: document JSON → image
+
+# templates
+GET/POST/PATCH/DELETE /templates   POST /documents/{id}/save-as-template
 
 # assets & system
-GET    /fonts                      available fonts (also served for @font-face)
-POST   /stickers  GET /stickers    sticker images
-GET    /jobs  GET /jobs/{id}       background work progress
-GET    /health  GET /info          version, enabled features (OCR, smart search)
+POST/GET /assets                   images used as stickers or in templates
+GET    /fonts/{name}               the bundled font, for @font-face in previews
+GET    /settings  PATCH /settings  default sort, trash retention, …
+GET    /export  (zip)   POST /import (zip)
+GET    /jobs  GET /jobs/{id}       OCR / import / rescan progress
+GET    /health  GET /info
+
+# MCP
+POST   /mcp                        Streamable HTTP; same auth as REST
 ```
 
-## 5. Editor document model
+MCP tools are a curated subset with agent-friendly names, for example `search_memes`,
+`get_meme`, `create_document`, `add_layer`, `update_layer`, `render_document`,
+`save_document`, `list_templates`. Image-returning tools return MCP image content.
+
+## 6. Editor and templates
 
 A document is an ordered stack of layers over a canvas. **Every layer compiles to an SVG
-fragment**; the server concatenates them into one SVG and renders it with `resvg`. The
-browser previews that same SVG, so preview and export match.
+fragment.** The server joins them into one SVG and rasterizes it with `resvg`. The browser
+previews that same SVG (with the font from `/fonts`), so the preview matches the export.
 
 ```jsonc
 {
-  "id": "doc_…", "revision": 7,
-  "canvas": { "width": 1080, "height": 1080, "background": null,
-              "crop": null },                 // see Q-CROP
-  "layers": [                                   // bottom → top
-    { "id": "l1", "type": "image", "source": { "meme": "m_…" }, "locked": true, …common },
-    { "id": "l2", "type": "text", "text": "WHEN THE API", "font": "anton",
-      "size": 96, "fill": "#fff", "stroke": "#000", "stroke_width": 6,
-      "align": "center", "box_width": 1000, "uppercase": true, …common },
-    { "id": "l3", "type": "shape", "shape": "arrow", "from": [..], "to": [..],
-      "stroke": "#f00", "stroke_width": 8, …common },
-    { "id": "l4", "type": "drawing", "strokes": [{ "points": [[x,y,pressure]…],
-      "color": "#000", "width": 6 }], "erase": [ …eraser strokes, masked on this layer only… ] },
+  "id": "doc_…", "revision": 7, "meme_id": "m_…" /* set once saved */,
+  "canvas": { "width": 1080, "height": 1200, "background": "#fff",
+              "crop": null, "rotation": 0 },
+  "layers": [                                    // bottom → top
+    { "id": "l1", "type": "image", "source": { "meme": "m_…" } , …common },
+    { "id": "l2", "type": "text", "text": "WHEN THE API", "size": 96,
+      "fill": "#fff", "stroke": "#000", "stroke_width": 6, "align": "center",
+      "box_width": 1000, "uppercase": true, …common },
+    { "id": "l3", "type": "shape", "shape": "arrow", "from": [0,0], "to": [200,80],
+      "stroke": "#f00", "stroke_width": 8, "fill": null, …common },
+    { "id": "l4", "type": "drawing",
+      "strokes": [{ "points": [[x,y]…], "color": "#000", "width": 6 }],
+      "erase":   [{ "points": [[x,y]…], "width": 20 }], …common },
     { "id": "l5", "type": "svg", "markup": "<svg viewBox='0 0 100 100'>…</svg>", …common }
   ]
 }
-// common: name, visible, opacity, transform {x, y, width, height, rotation}, blend?
+// common: name, visible, locked, opacity, transform { x, y, width, height, rotation }
+// image source: { meme } | { asset } | { slot: "name" } (template placeholder)
 ```
 
-- **Raw SVG layer:** arbitrary SVG markup placed into the layer's box. Sanitized on write:
-  no scripts, event handlers, `foreignObject`, or external `href`s (only `data:` URIs and
-  references to this instance's memes/stickers). `resvg` never executes scripts, but the
-  browser preview would, hence sanitizing.
-- **Eraser** writes erase strokes into a drawing layer's own mask, so it can never touch
-  text or images — the same guarantee as upstream.
-- **Undo/redo:** every mutation creates a revision; `undo`/`redo` move a pointer through
-  history. Agents can also `GET /documents/{id}/revisions`.
-- **Fonts:** Impact, Arial and Times New Roman are proprietary. Bundle metric-similar free
-  fonts _(default)_: Anton (Impact-like), Liberation Sans (Arial), Liberation Serif
-  (Times). See Q-FONTS.
-- **Live editing:** during a drag the browser moves the layer's SVG locally, then sends
-  one `PATCH` on drop; the server's compiled SVG is the source of truth. See Q-PREVIEW.
+- **Rasterization.** Uploaded memes are bitmaps already, and they stay as uploaded (possibly
+  re-encoded). An image layer embeds the bitmap untouched. Rasterizing happens only:
+  1. when an edit is **saved**: the document is rendered to a WebP/PNG file in `library/` so it
+     can be copied, shared, OCR'd and searched like any meme. The layered document is
+     **always kept**, so the meme can be re-edited without loss;
+  2. on demand (`/render`, previews of saved edits, thumbnails).
+  Templates are **never rasterized** for storage. They are documents and only render
+  thumbnails for the picker.
+- **Templates** are documents with named **slots**: image layers with `source: {slot}` and text
+  layers marked `slot: "top"`. `POST /documents {template_id, fill: {top: "…", image: m_…}}`
+  creates a filled document in one call, so an agent can make a meme from a template in one
+  request. Templates are user-defined: build a document, then "save as template".
+- **Raw SVG layer**: sanitized on write (no scripts, event handlers, `foreignObject`, external
+  `href`s; only `data:` URIs and this instance's asset/meme URLs). `resvg` never runs scripts;
+  sanitizing protects the browser preview.
+- **Eraser** writes into a drawing layer's own `erase` mask, so it can't touch text or images.
+- **Undo/redo**: each mutation creates a revision; undo/redo move a pointer through them. A new
+  change after an undo discards the redo branch.
+- **Dragging** moves the layer locally in the browser and sends one `PATCH` on drop. The server's
+  compiled SVG stays the source of truth.
 
-## 6. Repository layout (planned)
+## 7. Deployment
 
-```
-server/          Rust crate (Axum)
-web/             SvelteKit SPA
-docs/            openapi.json (generated), agents.md, document-model.md
-nix/             NixOS module, package
-flake.nix        dev shell, packages, checks
-```
+- `Dockerfile`, multi-stage, final image based on debian-slim or distroless. It contains the
+  server binary, the built SPA, the font, and the OCR model, so the container never downloads
+  anything at runtime.
+- Config via env: `MEMEITY_PASSWORD` (or first-run setup), `MEMEITY_DATA=/data`,
+  `MEMEITY_PUBLIC_URL` (for share links and the PWA), `PORT`.
+- Runs on **Orchard** as one service with one persistent volume at `/data`, behind its HTTPS
+  ingress. HTTPS is required for the PWA install and share target.
+- Health check: `GET /health`.
 
-## 7. Milestones
+## 8. Milestones
 
-- **M0 — spikes.** OCR in Rust on 20 real memes (accuracy, speed, memory); CLIP ONNX
-  embeddings; `resvg` rendering a text+outline+SVG layer stack with bundled fonts.
-  Done when each spike runs from `nix develop` and its numbers are written in `docs/spikes.md`.
-- **M1 — library.** Upload/dedupe, list, thumbnails, rename, delete, tags, FTS search on
-  filename, OpenAPI + `/api/docs`, auth, NixOS module. Web: grid, search box, upload, tags.
-- **M2 — OCR search.** Job queue, OCR worker, OCR text in search, processing state in UI.
-- **M3 — editor.** Document model, all layer types incl. raw SVG, history, compile+render,
-  save-as-new. Web editor with layer panel and drag handles. `docs/agents.md` editing guide.
-- **M4 — smart search + tag suggestions.**
-- **M5 — import from link** (X, Reddit, Bluesky, Imgur).
-- **M6 — polish:** PWA/share target, mobile layout, export/backup (per answers).
+Each milestone is done when its features work through the API, have tests, appear in
+`docs/openapi.json`, and work in the web UI.
 
-## Open questions
+- **M0: spikes.** `ocrs` on 20 real memes (accuracy, time, peak RAM) versus PaddleOCR ONNX;
+  `resvg` rendering text+outline+drawing+raw-SVG with the bundled font; Docker image size.
+  Results go in `docs/spikes.md` and pick the OCR engine.
+- **M1: skeleton.** Cargo + SvelteKit + flake dev shell + Dockerfile + CI (fmt, clippy, tests,
+  OpenAPI drift check). Auth. `/health`, `/info`, `/api/docs`. Deploy an empty instance to
+  Orchard.
+- **M2: library.** Upload, real folder tree, watcher/rescan, thumbnails, metadata, tags,
+  folders, trash, FTS search with sorts, copy counter. Web: grid, search, folders, tags,
+  upload/paste/drop, copy.
+- **M3: OCR.** Job queue, OCR worker, editable OCR text, processing state in UI.
+- **M4: editor.** Document model, every layer type, canvas ops, history, compile+render, save.
+  Web editor with a layer panel and touch-friendly handles. `docs/agents.md` editing guide.
+- **M5: templates + MCP.**
+- **M6: sharing, import-from-link, export/import zip, PWA + share target.**
 
-Each has an ID so answers can reference it. _(default)_ = what we do if unanswered.
+## 9. Open follow-ups
 
-**Users & access**
-- **Q-USERS** Single user per instance, or multiple accounts with private libraries? Shared libraries between users? _(default: single user)_
-- **Q-AUTH** How do people log in — password, OIDC (Authelia/Authentik/Kanidm), reverse-proxy header auth, or none (trust the network/Tailscale)? _(default: password + API tokens)_
-- **Q-TOKENS** Should API tokens have scopes (e.g. read-only, edit-only) for agents? _(default: read / write scopes)_
-- **Q-PUBLIC** Public share links for a single meme (`/s/<token>`, optional expiry)? _(default: no)_
-
-**Library**
-- **Q-STORAGE** Content-addressed blobs only, or also a human-readable folder of real files (named by title) that stays in sync, so the library is usable without the app? Should edits to that folder made outside the app be picked up? _(default: blobs only)_
-- **Q-FOLDERS** Tags only (like memeity), or folders/collections too? _(default: tags only)_
-- **Q-TRASH** Delete immediately or move to trash with restore? _(default: trash, 30 days)_
-- **Q-DUPES** Exact duplicates are rejected by hash. Detect near-duplicates (perceptual hash) too? _(default: no)_
-- **Q-FORMATS** Accepted formats: PNG, JPEG, WebP, AVIF, HEIC? Keep originals byte-exact or re-encode? Max file size? _(default: PNG/JPEG/WebP/AVIF, byte-exact, 50 MB)_
-- **Q-VIDEO** GIFs are dropped — are short videos (mp4/webm) also out? _(default: out)_
-- **Q-MIGRATE** Import an existing memeity library (the Drive/local `memeity` folder + `.meta` OCR/tag data)? _(default: import plain folder of images; `.meta` if format is stable)_
-- **Q-METADATA** Extra fields beyond title/tags/OCR: source URL, notes, favorite, "times copied", date added? _(default: source URL, favorite, date added)_
-- **Q-EXPORT** Full backup/export endpoint (zip of images + JSON metadata)? _(default: yes)_
-
-**Search & ML**
-- **Q-SEARCH** Smart search (CLIP) on by default, opt-in, or left out of v1? _(default: opt-in setting)_
-- **Q-OCR-LANG** Which languages must OCR read? (Affects the PaddleOCR model choice; Polish, Cyrillic, CJK?) _(default: Latin script incl. Polish diacritics)_
-- **Q-HARDWARE** What hardware will host it — CPU only? GPU? Raspberry Pi/ARM? RAM budget? _(default: x86-64 CPU, ≤1 GB RAM)_
-- **Q-SUGGEST** Keep tag suggestions with auto-tagging, suggestions only, or drop? _(default: suggestions only; auto-tag later)_
-- **Q-OCR-EDIT** Can users correct OCR text by hand (and does re-OCR keep their correction)? _(default: yes, manual text wins)_
-- **Q-RANKING** Search result order: relevance, recent, most used? _(default: relevance, then recency)_
-
-**Editor**
-- **Q-PREVIEW** You said rendering happens on the backend. OK for the browser to preview the server-compiled SVG and move layers locally while dragging (one request on drop), or should every intermediate frame be a server-rendered PNG? _(default: SVG preview, server renders the final image)_
-- **Q-FONTS** Free look-alikes (Anton, Liberation Sans/Serif) acceptable? Allow uploading custom fonts? _(default: bundled look-alikes + font upload)_
-- **Q-REEDIT** When an edit is saved as a new meme, keep its layered document so it can be re-edited later? _(default: yes)_
-- **Q-CROP** Crop, rotate and canvas resize (e.g. add a white caption bar above the image) — in scope? _(default: yes, canvas-level)_
-- **Q-LAYER-TYPES** Other layer types: image from another meme (collage), blur/pixelate region, emoji? _(default: meme-as-sticker yes, blur later)_
-- **Q-TEMPLATES** Meme templates (blank formats with predefined text boxes, e.g. two-panel)? _(default: later)_
-- **Q-SVG-SAFETY** Raw SVG layers: is sanitizing (no scripts/external refs) enough, or should they be limited to a whitelist of elements? _(default: sanitize)_
-- **Q-COLLAB** Two people/agents editing one document at the same time: is "last write fails with 409, reload" OK, or do you want live collaboration? _(default: 409)_
-
-**Agents & API**
-- **Q-MCP** Besides the REST API + OpenAPI, ship an MCP server (e.g. `/mcp` endpoint) so agents get native tools? _(default: yes, M3, thin wrapper over the same handlers)_
-- **Q-AGENT-INPUT** Should agents be able to edit by sending a whole document JSON (`PUT`), granular layer ops, or both? _(default: both)_
-- **Q-WEBHOOKS** Events for integrations (meme added, OCR done)? _(default: no)_
-
-**Frontend & UX**
-- **Q-CLIENTS** Mobile-friendly/PWA with Android share-target ("share image to memeity")? _(default: responsive + PWA in M6)_
-- **Q-COPY** Copy-to-clipboard as PNG is the main action — anything else on click (download, open, share link)? _(default: copy; download in menu)_
-- **Q-LOOK** Match upstream memeity's look closely, or our own design? _(default: own design, same feel)_
-- **Q-I18N** UI language(s): English only, or Polish too? _(default: English)_
-
-**Project & deployment**
-- **Q-NAME** Project name — `memeity-web` ok? (Upstream author's permission/branding?) _(default: memeity-web, credit upstream)_
-- **Q-LICENSE** Upstream is GPL-3.0. Reusing its code means GPL-3.0 (or AGPL-3.0 for a network service). Which license? _(default: AGPL-3.0)_
-- **Q-REPO** Push to GitHub? Public or private? _(default: local only until you say)_
-- **Q-DEPLOY** Target deployment: NixOS module in your NixOS-config, Docker image, or both? Behind which reverse proxy? _(default: NixOS module first, OCI image later)_
-- **Q-FRAMEWORK** Agree with Rust+Axum / SvelteKit? Any language you want to avoid or prefer? _(default: as recommended)_
-- **Q-SCALE** Roughly how many memes do you have now (100? 10k?)? _(default: plan for 50k)_
+- **F-DESIGN**: which published design system? Recommendation: **Material Design 3** (fits a
+  phone-first, Android-installable PWA; full public spec for color, type, components). Others:
+  Apple HIG-style, IBM Carbon, GitHub Primer, Fluent 2.
+- **F-FONT**: the one bundled font. Recommendation: **Anton** (free Impact-style meme font,
+  SIL OFL). For a plain sans instead: Inter.
+- **F-SHARE**: should share links expire, or only be revoked by hand?
+- **F-IOS**: the Web Share Target API works on Android (Chrome) only. iOS users would upload
+  through the page or the share sheet → "Save to Files". Is that OK?
