@@ -4,7 +4,14 @@ pub mod auth;
 pub mod config;
 pub mod db;
 pub mod error;
+pub mod folders;
+pub mod library;
+pub mod memes;
+mod patch;
+pub mod search;
+pub mod settings;
 mod system;
+pub mod tags;
 
 use axum::Router;
 use axum::http::{HeaderValue, header};
@@ -24,19 +31,32 @@ pub struct AppState {
     pub db: SqlitePool,
     pub config: Arc<Config>,
     pub auth: Arc<auth::AuthState>,
+    pub library: Arc<library::Library>,
 }
 
 impl AppState {
     /// Opens the database and applies `MEMEITY_PASSWORD`.
     pub async fn new(config: Config) -> anyhow::Result<Self> {
         let db = db::open(&config.data_dir).await?;
+        let library = Arc::new(library::Library::open(&config.data_dir, db.clone()).await?);
         let state = Self {
             db,
             config: Arc::new(config),
             auth: Default::default(),
+            library,
         };
         auth::init_password(&state).await?;
         Ok(state)
+    }
+
+    /// Background work for a running server: rescan the library now, then on filesystem
+    /// changes and periodically; purge expired trash hourly.
+    pub async fn start_background(&self) {
+        if let Err(e) = self.library.rescan().await {
+            tracing::error!("initial rescan failed: {}", e.detail);
+        }
+        self.library.clone().watch();
+        settings::auto_purge(self.clone());
     }
 }
 
@@ -53,6 +73,11 @@ impl AppState {
     modifiers(&Security),
     security(("bearer" = []), ("basic" = []), ("cookie" = [])),
     tags(
+        (name = "memes", description = "Upload, find, edit and copy memes"),
+        (name = "folders", description = "Folders (directories in the library)"),
+        (name = "tags", description = "Tags"),
+        (name = "trash", description = "Deleted memes"),
+        (name = "settings", description = "Instance settings"),
         (name = "auth", description = "Password, sessions and API tokens"),
         (name = "system", description = "Health and instance info"),
     ),
@@ -87,7 +112,27 @@ fn api() -> OpenApiRouter<AppState> {
         .routes(routes!(auth::login))
         .routes(routes!(auth::logout))
         .routes(routes!(auth::list_tokens, auth::create_token))
-        .routes(routes!(auth::delete_token));
+        .routes(routes!(auth::delete_token))
+        .routes(routes!(memes::list))
+        .routes(routes!(memes::get, memes::update, memes::delete))
+        .routes(routes!(memes::copied))
+        .routes(routes!(memes::file))
+        .routes(routes!(memes::thumb))
+        .routes(routes!(memes::bulk))
+        .routes(routes!(memes::rescan))
+        .routes(routes!(folders::list, folders::create))
+        .routes(routes!(folders::update, folders::delete))
+        .routes(routes!(tags::list, tags::create))
+        .routes(routes!(tags::update, tags::delete))
+        .routes(routes!(settings::trash_list, settings::empty))
+        .routes(routes!(settings::restore))
+        .routes(routes!(settings::purge))
+        .routes(routes!(settings::get, settings::update));
+    // Uploads get a bigger body limit than the 2 MB default for JSON.
+    let uploads = OpenApiRouter::new()
+        .routes(routes!(memes::upload))
+        .layer(axum::extract::DefaultBodyLimit::max(200 * 1024 * 1024));
+    let v1 = v1.merge(uploads);
     OpenApiRouter::with_openapi(ApiDoc::openapi())
         .nest("/api/v1", v1)
         .routes(routes!(system::health))

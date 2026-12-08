@@ -16,6 +16,7 @@ async fn main() -> anyhow::Result<()> {
     let config = Config::from_env()?;
     let addr = std::net::SocketAddr::from(([0, 0, 0, 0], config.port));
     let state = AppState::new(config).await?;
+    state.start_background().await;
     let listener = tokio::net::TcpListener::bind(addr).await?;
     tracing::info!("listening on http://{addr}");
     axum::serve(listener, app(state))
