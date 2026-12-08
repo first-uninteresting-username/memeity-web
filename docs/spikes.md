@@ -77,10 +77,66 @@ Side finding for M2: FTS5's `trigram` tokenizer would make search tolerant of OC
 and allow partial-word queries. Worth weighing against the default `unicode61` tokenizer
 when the search schema is designed.
 
-## resvg rendering
+## resvg rendering — works; preview matches export
 
-Not done yet.
+Run 2026-12-08 with resvg 0.51 and the bundled font
+[Anton](../assets/fonts/) (SIL OFL 1.1). Reproduce with
+`nix develop .#spike -c spikes/render/run.sh`.
 
-## Docker image size
+[`spikes/render/src/main.rs`](../spikes/render/src/main.rs) compiles one 1080×1200 document
+by hand into the SVG the editor will emit. It has one layer of each type:
 
-Not done yet.
+| Layer | SVG | Result |
+|---|---|---|
+| image | `<image href="data:…">` scaled into its box | ✅ |
+| text | `<text>` + one `<tspan>` per line, `paint-order="stroke"` for the outline, `text-anchor="middle"` | ✅ outline under the fill, centered |
+| shape | `<rect>` in a `<g>` with translate + rotate around its center + opacity | ✅ |
+| drawing | strokes inside a `<g mask>`, where the mask is a white rect with black eraser strokes | ✅ the eraser cuts the drawing only; the image below stays intact |
+| raw SVG | nested `<svg viewBox>` placed by the common transform | ✅ |
+
+**Performance** (1 core, Neoverse-N1): font load 1 ms, text wrapping 1–5 ms, parse 1 ms,
+**render 70 ms**, PNG encode 170 ms, lossless WebP encode 13 ms. **Peak RSS 20 MiB.** The
+spike binary is 4.1 MiB. Output: PNG 565 KiB, lossless WebP 505 KiB.
+
+**Browser vs. resvg**: headless Chrome 156 rendered the same `doc.svg` at 1080×1200, with the
+font loaded through `@font-face` in an SVG `<style>`; usvg ignores that rule and takes fonts
+from its own resolver. 0.88 % of pixels differ by more than 24/255. The image layer differs on
+0.01 % and the caption box on 4 %. Every difference is a one-pixel anti-aliasing fringe on
+glyph and stroke edges, with identical line breaks and positions
+([`diff.py`](../spikes/render/diff.py)). The preview matches the export.
+
+### Findings for M4
+
+- **The server wraps text.** SVG has no automatic line wrapping, so the compiler breaks lines
+  into `box_width` itself and emits one `<tspan>` per line. Measuring with usvg (parse a
+  one-line `<text>`, read its bounding box) uses exactly the shaping resvg renders with. It
+  takes about 1 ms per measurement, so greedy wrapping of a caption costs a few ms. The browser
+  never re-wraps; it shows the server's line breaks. While the user is typing, the editor
+  needs a debounced `PATCH` to get new line breaks.
+- **Image layers in the compiled SVG**: the browser preview should reference
+  `/api/v1/memes/{id}/file` (the auth cookie applies), not base64. Inlining a 50 KiB meme
+  produced a 65 KiB SVG. For rendering, use a usvg `ImageHrefResolver` that maps those URLs
+  to files on disk. External URLs stay unresolved (usvg never fetches over the network).
+- **Output format**: the `image` crate encodes WebP losslessly only. Lossless WebP is 10 %
+  smaller than PNG and 13× faster to encode here, so it is a good default for saved edits.
+  Lossy WebP would need libwebp (C).
+- **Emoji**: Anton has no emoji, and captions do use them (one sample caption had "🤣🤣").
+  Without a fallback font they render as nothing. See PLAN.md §9 F-EMOJI.
+- API change in usvg 0.51: fonts come from a `FontResolver` passed in `usvg::Resolvers`
+  (`FontdbResolver::new(|| db)`), not from `Options::fontdb`.
+
+## Docker image size — estimate; measured in M1
+
+There is no container runtime on the dev host, so the real image is built by Orchard during
+M1. Estimate from the parts measured above:
+
+| Part | Size |
+|---|---|
+| debian-slim base | ~75 MiB |
+| server binary (Axum + resvg + statically linked ONNX Runtime) | ~35 MiB |
+| OCR models (PP-OCRv6 small det + rec + dict) | 30 MiB |
+| SPA build + font | ~2 MiB |
+| **Total** | **~140 MiB** |
+
+Peak RAM while OCR runs is about 290 MiB (OCR) plus about 20 MiB per concurrent render plus
+the server itself, well inside the "well under 1 GB" target.

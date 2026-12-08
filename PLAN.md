@@ -243,9 +243,9 @@ previews that same SVG (with the font from `/fonts`), so the preview matches the
 Each milestone is done when its features work through the API, have tests, appear in
 `docs/openapi.json`, and work in the web UI.
 
-- **M0: spikes.** ~~`ocrs` on 20 real memes (accuracy, time, peak RAM) versus PaddleOCR ONNX~~
-  (done: PaddleOCR, see `docs/spikes.md`); `resvg` rendering text+outline+drawing+raw-SVG with the bundled font; Docker image size.
-  Results go in `docs/spikes.md` and pick the OCR engine.
+- **M0: spikes.** ✅ Done 2026-12-08, see [`docs/spikes.md`](docs/spikes.md): OCR engine
+  (PaddleOCR), `resvg` rendering of every layer type with the bundled font (preview matches
+  export), Docker image size estimated (~140 MiB; measured in M1).
 - **M1: skeleton.** Cargo + SvelteKit + flake dev shell + Dockerfile + CI (fmt, clippy, tests,
   OpenAPI drift check). Auth. `/health`, `/info`, `/api/docs`. Deploy an empty instance to
   Orchard.
@@ -266,4 +266,8 @@ Unanswered items use the recommendation.
   phone-first, Android-installable PWA; full public spec for color, type, components). Others:
   Apple HIG-style, IBM Carbon, GitHub Primer, Fluent 2.
 - **F-FONT**: the one bundled font. Recommendation: **Anton** (free Impact-style meme font,
-  SIL OFL). For a plain sans instead: Inter.
+  SIL OFL). For a plain sans instead: Inter. Used for the M0 render spike; the file lives in
+  `assets/fonts/`.
+- **F-EMOJI**: Anton has no emoji, and memes use them in captions. Recommendation: also bundle
+  a monochrome emoji font (Noto Emoji, OFL) as a glyph *fallback only*, so it is not a second
+  font choice (§2 Out). Check resvg's color-emoji support before picking a color font.

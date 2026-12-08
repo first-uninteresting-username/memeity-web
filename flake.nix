@@ -34,7 +34,7 @@
             openssl # ort-sys downloads ONNX Runtime at build time
             ocrs
             time
-            (python3.withPackages (ps: [ ps.rapidocr-onnxruntime ]))
+            (python3.withPackages (ps: [ ps.pillow ]))
           ];
         };
       });
