@@ -125,7 +125,13 @@ glyph and stroke edges, with identical line breaks and positions
 - API change in usvg 0.51: fonts come from a `FontResolver` passed in `usvg::Resolvers`
   (`FontdbResolver::new(|| db)`), not from `Options::fontdb`.
 
-## Docker image size — estimate; measured in M1
+## Docker image size — 147 MB at M1; ~200 MB expected with OCR
+
+Measured 2026-12-08 in CI (`docker image ls`, uncompressed): **147 MB** for the M1 image
+(debian trixie-slim, the 7 MiB server binary, the SPA and the font). ONNX Runtime (~23 MiB)
+and the OCR models (30 MiB) arrive with M3, so the full image should be about 200 MB.
+
+Original estimate, before any build:
 
 There is no container runtime on the dev host, so the real image is built by Orchard during
 M1. Estimate from the parts measured above:
