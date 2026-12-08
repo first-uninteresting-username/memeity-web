@@ -113,7 +113,13 @@ One data volume (`/data` in the container):
     use `Authorization: Bearer`.
   - Long-lived API tokens can be created/revoked in settings. They have full permissions.
   - HTTP Basic with the password is also accepted, so `curl -u :password` works.
-  - Login is rate-limited. Share links and `/health` are the only unauthenticated routes.
+  - Login is rate-limited: 5 failed password checks per minute, counted globally (one user;
+    client IPs behind the ingress aren't trustworthy), then `429` + `Retry-After`.
+  - Unauthenticated routes: share links, `/health`, the spec and docs, and the auth entry
+    points (`GET /auth/session`, `POST /auth/login`, `POST /auth/setup` until a password is
+    set). A test checks every other operation in the spec rejects anonymous calls.
+  - Without `MEMEITY_PASSWORD`, the first visitor sets the password (`POST /auth/setup`).
+    Changing the env var replaces the password at startup and signs out browser sessions.
 - Errors: RFC 9457 `application/problem+json`. Lists: cursor pagination.
 - Editor writes use the document `revision` with `If-Match`; a stale write gets `409` and the
   client reloads. There is no live collaboration.
@@ -248,7 +254,8 @@ Each milestone is done when its features work through the API, have tests, appea
   export), Docker image size estimated (~140 MiB; measured in M1).
 - **M1: skeleton.** Cargo + SvelteKit + flake dev shell + Dockerfile + CI (fmt, clippy, tests,
   OpenAPI drift check). Auth. `/health`, `/info`, `/api/docs`. Deploy an empty instance to
-  Orchard.
+  Orchard. _Status 2026-12-08: built and tested locally; the Docker build and the Orchard
+  deploy haven't run yet (no container runtime on the dev host)._
 - **M2: library.** Upload, real folder tree, watcher/rescan, thumbnails, metadata, tags,
   folders, trash, FTS search with sorts, copy counter. Web: grid, search, folders, tags,
   upload/paste/drop, copy.
@@ -264,7 +271,9 @@ Unanswered items use the recommendation.
 
 - **F-DESIGN**: which published design system? Recommendation: **Material Design 3** (fits a
   phone-first, Android-installable PWA; full public spec for color, type, components). Others:
-  Apple HIG-style, IBM Carbon, GitHub Primer, Fluent 2.
+  Apple HIG-style, IBM Carbon, GitHub Primer, Fluent 2. M1 uses M3 tokens (color roles, type
+  and shape scales) in `web/src/app.css` with hand-written components and system fonts;
+  whether to adopt a component library is decided in M2.
 - **F-FONT**: the one bundled font. Recommendation: **Anton** (free Impact-style meme font,
   SIL OFL). For a plain sans instead: Inter. Used for the M0 render spike; the file lives in
   `assets/fonts/`.

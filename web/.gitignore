@@ -1,0 +1,4 @@
+node_modules/
+build/
+.svelte-kit/
+src/lib/api/schema.d.ts
