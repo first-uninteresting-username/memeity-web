@@ -11,6 +11,7 @@ pub mod error;
 pub mod folders;
 pub mod jobs;
 pub mod library;
+pub mod links;
 pub mod mcp;
 pub mod memes;
 pub mod ocr;
@@ -44,6 +45,8 @@ pub struct AppState {
     pub library: Arc<library::Library>,
     pub jobs: Arc<jobs::Jobs>,
     pub editor: Arc<editor::Editor>,
+    /// Fetches posts and pictures for import from a link (tests swap in a fake).
+    pub fetcher: Arc<dyn links::Fetcher>,
 }
 
 impl AppState {
@@ -68,6 +71,7 @@ impl AppState {
             library,
             jobs,
             editor,
+            fetcher: Arc::new(links::Http::new()?),
         };
         auth::init_password(&state).await?;
         Ok(state)
@@ -157,6 +161,7 @@ fn api() -> OpenApiRouter<AppState> {
         .routes(routes!(memes::file))
         .routes(routes!(memes::thumb))
         .routes(routes!(memes::bulk))
+        .routes(routes!(links::import))
         .routes(routes!(shares::create))
         .routes(routes!(shares::list))
         .routes(routes!(shares::revoke))

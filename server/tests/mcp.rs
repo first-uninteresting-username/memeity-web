@@ -107,6 +107,7 @@ async fn mcp_needs_credentials_and_lists_tools() {
             "delete_layer",
             "get_document",
             "get_meme",
+            "import_from_link",
             "list_folders",
             "list_tags",
             "list_templates",

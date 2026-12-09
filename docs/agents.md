@@ -74,6 +74,21 @@ curl -u :PASSWORD -F file=@"this is fine.png" -F file=@other.jpg \
 The file name (without extension) becomes the title. Exact duplicates aren't stored twice:
 you get `duplicate` and the existing meme. Images are stored unchanged.
 
+## Add memes from a link
+
+```sh
+curl -u :PASSWORD -X POST https://memes.example.com/api/v1/memes/import \
+  -H 'content-type: application/json' -d '{"url": "https://x.com/someone/status/1349…"}'
+# → one result per picture, like uploads: [{"status": "created", "meme": {…}, …}]
+```
+
+Works for posts on X, Reddit and Bluesky (every picture in the post) and Imgur image links.
+Pictures are saved at full size, titled after the post's text, with `source_url` set to the
+link; `folder_id` is optional. A link to one photo of a tweet (`…/photo/2`) saves just that
+one. Videos and GIFs can't be saved (`422`). Other sites and Imgur albums are a `400`. When
+the site can't be reached or refuses (Reddit blocks many servers), it's a `502`: download
+the picture and upload it instead.
+
 ## Organize
 
 - `PATCH /api/v1/memes/{id}` with any of `title` (renames the file on disk), `folder_id`
@@ -276,6 +291,7 @@ tool error whose text is the status and the problem `detail`.
 | `search_memes` (`query`, `folder_id`, `tag_id`, `favorite`, `sort`, `limit`, `cursor`) | `GET /memes` |
 | `get_meme` (details plus a 640 px preview image), `update_meme` (`changes`) | `GET`/`PATCH /memes/{id}` |
 | `share_meme` (`expires_in` seconds) | `POST /memes/{id}/share` |
+| `import_from_link` (`url`, `folder_id`) | `POST /memes/import` |
 | `list_folders`, `list_tags`, `list_templates` | `GET /folders`, `/tags`, `/templates` |
 | `create_document` (`base_meme_id`, or `template_id` + `fill`, or `width`/`height`) | `POST /documents` |
 | `get_document`, `add_layer`, `update_layer` (merge patch), `delete_layer`, `move_layer`, `update_canvas`, `undo`, `redo` | the editor endpoints |
@@ -286,6 +302,3 @@ Uploading, trash, folders and tags management, and settings are REST only.
 
 This guide is also served as `/llms.txt`.
 
-## Coming with later milestones
-
-Import from links (M6).

@@ -140,7 +140,7 @@ pub async fn load(state: &AppState, rows: Vec<MemeRow>) -> ApiResult<Vec<Meme>> 
         .collect())
 }
 
-async fn load_one(state: &AppState, id: &str) -> ApiResult<Meme> {
+pub(crate) async fn load_one(state: &AppState, id: &str) -> ApiResult<Meme> {
     let row = state.library.meme(id).await?;
     Ok(load(state, vec![row]).await?.remove(0))
 }

@@ -2077,6 +2077,69 @@
         }
       }
     },
+    "/api/v1/memes/import": {
+      "post": {
+        "tags": [
+          "memes"
+        ],
+        "summary": "Save every picture in a post on X, Reddit, Bluesky or Imgur, at full size, named after the\npost (the source URL is kept). Pictures are reported one by one like uploads. Videos and\nGIFs can't be saved. Reddit refuses many servers; then this fails with 502.",
+        "operationId": "import_link",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportLink"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UploadResult"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a link memeity can read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The post has no pictures (or only video)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The site couldn't be reached or refused",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/memes/{id}": {
       "get": {
         "tags": [
@@ -4114,6 +4177,28 @@
             "format": "binary",
             "description": "A zip made by `GET /export`."
           }
+        }
+      },
+      "ImportLink": {
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "folder_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Folder for the new memes (default: the top level)."
+          },
+          "url": {
+            "type": "string",
+            "description": "A post on X, Reddit or Bluesky, or an Imgur image."
+          }
+        },
+        "example": {
+          "url": "https://bsky.app/profile/someone.bsky.social/post/3k2a4b5c6d7e8"
         }
       },
       "ImportReport": {

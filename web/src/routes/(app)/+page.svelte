@@ -6,7 +6,7 @@
 	import TopBar from '#lib/components/TopBar.svelte';
 	import { icons } from '#lib/icons.js';
 	import { lib, type Meme, type Sort } from '#lib/library.svelte.js';
-	import { Button, FAB, Icon, SelectOutlined } from 'm3-svelte';
+	import { Button, Dialog, FAB, Icon, SelectOutlined, TextFieldOutlined } from 'm3-svelte';
 	import { onMount, untrack } from 'svelte';
 
 	// Filters live in the URL, so back/forward and reloads keep them.
@@ -28,6 +28,14 @@
 	let dragging = $state(false);
 	let search = $state('');
 	let fileInput: HTMLInputElement;
+	let linkOpen = $state(false);
+	let link = $state('');
+
+	/** A pasted or dropped http(s) link, if that's what the text is. */
+	const asLink = (text: string | undefined) => {
+		const t = text?.trim() ?? '';
+		return /^https?:\/\/\S+$/.test(t) ? t : null;
+	};
 	let sentinel: HTMLElement;
 
 	const heading = $derived(
@@ -104,7 +112,15 @@
 			const target = e.target;
 			if (target instanceof Element && target.closest('input, textarea, [contenteditable]')) return;
 			const files = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith('image/'));
-			if (!files.length) return;
+			if (!files.length) {
+				// A link to a post: save its pictures.
+				const url = asLink(e.clipboardData?.getData('text/plain'));
+				if (url) {
+					e.preventDefault();
+					lib.importLink(url, uploadFolder());
+				}
+				return;
+			}
 			e.preventDefault();
 			const d = new Date();
 			const pad = (n: number) => String(n).padStart(2, '0');
@@ -125,11 +141,15 @@
 		e.preventDefault();
 		dragging = false;
 		const files = [...(e.dataTransfer?.files ?? [])];
-		if (files.length) lib.upload(files, uploadFolder());
+		if (files.length) return lib.upload(files, uploadFolder());
+		const url = asLink(e.dataTransfer?.getData('text/uri-list').split('\n')[0]);
+		// A thumbnail dragged within memeity isn't a post to import.
+		if (url && !url.startsWith(location.origin)) lib.importLink(url, uploadFolder());
 	}
 
 	function onDragOver(e: DragEvent) {
-		if (!e.dataTransfer?.types.includes('Files')) return;
+		const types = e.dataTransfer?.types ?? [];
+		if (!types.includes('Files') && !types.includes('text/uri-list')) return;
 		e.preventDefault();
 		dragging = true;
 	}
@@ -201,6 +221,9 @@
 		<span class="visually-hidden">Search memes</span>
 		<input type="search" placeholder="Search text, titles, #tags" bind:value={search} oninput={onSearch} />
 	</label>
+	<Button variant="text" iconType="full" aria-label="Import from a link" title="Import from a link (X, Reddit, Bluesky, Imgur)" onclick={() => (linkOpen = true)}>
+		<Icon icon={icons.link} />
+	</Button>
 	<Button
 		variant={selecting ? 'tonal' : 'text'}
 		iconType="full"
@@ -236,7 +259,7 @@
 		<section class="empty">
 			<p class="title-medium">{q || tag || fav ? 'Nothing matches' : 'No memes here yet'}</p>
 			<p class="body-medium muted">
-				{q || tag || fav ? 'Try another search.' : 'Upload, drop or paste images to add them.'}
+				{q || tag || fav ? 'Try another search.' : 'Upload, drop or paste images, or paste a link to a post, to add them.'}
 			</p>
 		</section>
 	{/if}
@@ -293,6 +316,31 @@
 		input.value = '';
 	}}
 />
+
+<Dialog headline="Import from a link" icon={icons.link} bind:open={linkOpen}>
+	<form
+		id="import-link"
+		class="link-form"
+		onsubmit={(e) => {
+			e.preventDefault();
+			const url = link.trim();
+			if (!url) return;
+			linkOpen = false;
+			link = '';
+			lib.importLink(url, uploadFolder());
+		}}
+	>
+		<TextFieldOutlined label="Link to a post" type="url" bind:value={link} required />
+		<p class="body-small muted">
+			A post on X, Reddit or Bluesky, or an Imgur image. Every picture in it is saved at full size, named after the post.
+			You can also paste a link anywhere in the library.
+		</p>
+	</form>
+	{#snippet buttons()}
+		<Button variant="text" onclick={() => (linkOpen = false)}>Cancel</Button>
+		<Button form="import-link" disabled={!link.trim()}>Import</Button>
+	{/snippet}
+</Dialog>
 
 {#if dragging}
 	<div class="drop" aria-hidden="true"><Icon icon={icons.upload} size={48} /><span class="title-large">Drop to add to {heading}</span></div>
@@ -398,6 +446,16 @@
 	.card.picked .check {
 		background: var(--m3c-primary);
 		color: var(--m3c-on-primary);
+	}
+	.link-form {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		width: min(480px, 80vw);
+		--m3v-background: var(--m3c-surface-container-high);
+	}
+	.link-form > :global(.m3-container) {
+		width: 100%;
 	}
 	.fab {
 		position: fixed;

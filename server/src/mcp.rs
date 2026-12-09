@@ -168,6 +168,15 @@ pub struct MemeParams {
     image: Option<bool>,
 }
 
+#[derive(Deserialize, Serialize, schemars::JsonSchema)]
+pub struct LinkParams {
+    /// A post on X, Reddit or Bluesky, or an Imgur image link.
+    url: String,
+    /// Folder for the new memes (default: the top level).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    folder_id: Option<String>,
+}
+
 #[derive(Deserialize, schemars::JsonSchema)]
 pub struct ShareParams {
     meme_id: String,
@@ -416,6 +425,18 @@ impl Memeity {
             Some(Value::Object(p.changes)),
         )
         .await
+    }
+
+    #[tool(
+        description = "Save every picture in a post on X, Reddit, Bluesky or Imgur into the library, named after the post. Returns one result per picture (created, duplicate or rejected, with the meme)."
+    )]
+    async fn import_from_link(
+        &self,
+        Extension(parts): Extension<Parts>,
+        Parameters(p): Parameters<LinkParams>,
+    ) -> ToolResult {
+        let body = serde_json::to_value(&p).map_err(internal)?;
+        self.json(&parts, Method::POST, "/memes/import", Some(body)).await
     }
 
     #[tool(
