@@ -19,9 +19,10 @@ ADD --checksum=sha256:b5f2bfe2bdd9448429e3e82b51c789775d9b42f2403d082b00662eb77e
 
 # --- server: the Rust binary ---------------------------------------------------------
 FROM rust:1.99-slim-trixie AS server
-# ort-sys downloads ONNX Runtime at build time and links it statically (docs/spikes.md).
+# ort-sys downloads ONNX Runtime at build time and links it statically (docs/spikes.md);
+# it needs the C++ standard library (g++) to link.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends pkg-config libssl-dev \
+    && apt-get install -y --no-install-recommends pkg-config libssl-dev g++ \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 COPY Cargo.toml Cargo.lock rustfmt.toml ./
