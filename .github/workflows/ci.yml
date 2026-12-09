@@ -15,6 +15,13 @@ jobs:
         run: nix develop -c cargo fmt --all --check
       - name: Clippy
         run: nix develop -c cargo clippy --all-targets --locked -- -D warnings
+      - name: OCR models (for the real-engine test)
+        uses: actions/cache@v6
+        with:
+          path: models
+          key: ocr-models-${{ hashFiles('scripts/models.sha256') }}
+      - name: Fetch OCR models
+        run: nix develop -c scripts/fetch-models.sh
       - name: Tests (incl. docs/openapi.json drift check)
         run: nix develop -c cargo test --locked
       - name: Web check and build
@@ -42,6 +49,13 @@ jobs:
           for i in $(seq 30); do curl -fs localhost:8080/health && break; sleep 1; done
           curl -fs -u :ci-password-123 localhost:8080/api/v1/info
           curl -fs localhost:8080/ | grep -q '<html'
+          # OCR runs inside the image (models baked in, no network needed).
+          curl -fs -u :ci-password-123 -F file=@server/tests/fixtures/caption.png localhost:8080/api/v1/memes
+          for i in $(seq 60); do
+            curl -fs -u :ci-password-123 'localhost:8080/api/v1/memes?q=finally' | grep -q '"total":1' && break
+            sleep 1
+          done
+          curl -fs -u :ci-password-123 'localhost:8080/api/v1/memes?q=finally' | grep -q '"total":1'
       - name: Container logs
         if: failure()
         run: docker logs memeity-ci || true

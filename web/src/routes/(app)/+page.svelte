@@ -150,11 +150,16 @@
 		lib.refresh();
 	}
 
-	async function bulk(body: { action: 'move'; folder_id: string | null } | { action: 'tag' | 'untag'; tag_ids: string[] } | { action: 'trash' } | { action: 'favorite'; value: boolean }) {
+	async function bulk(body: { action: 'move'; folder_id: string | null } | { action: 'tag' | 'untag'; tag_ids: string[] } | { action: 'trash' | 'ocr' } | { action: 'favorite'; value: boolean }) {
 		const ids = [...selected];
-		const { error } = await api.POST('/api/v1/memes/bulk', { body: { ids, ...body } as never });
-		if (error) return lib.toast(errorText(error));
-		lib.toast(`${ids.length} ${ids.length === 1 ? 'meme' : 'memes'} updated`);
+		const { data, error } = await api.POST('/api/v1/memes/bulk', { body: { ids, ...body } as never });
+		if (error || !data) return lib.toast(errorText(error));
+		const n = (k: number) => `${k} ${k === 1 ? 'meme' : 'memes'}`;
+		lib.toast(
+			body.action === 'ocr'
+				? `Reading the text in ${n(data.updated)} again` + (data.updated < ids.length ? ` (${ids.length - data.updated} corrected by hand, skipped)` : '')
+				: `${n(ids.length)} updated`
+		);
 		selecting = false;
 		lib.changed();
 	}
@@ -198,7 +203,9 @@
 	<div class="heading">
 		<div>
 			<h1 class="title-large">{heading}</h1>
-			<p class="body-medium muted">{total} {total === 1 ? 'meme' : 'memes'}</p>
+			<p class="body-medium muted">
+				{total} {total === 1 ? 'meme' : 'memes'}{#if lib.ocrPending}{` · reading text in ${lib.ocrPending} ${lib.ocrPending === 1 ? 'image' : 'images'}…`}{/if}
+			</p>
 		</div>
 		<label>
 			<span class="visually-hidden">Sort</span>
@@ -264,6 +271,7 @@
 			</select>
 		{/if}
 		<button class="icon-btn" aria-label="Favorite" title="Favorite" onclick={() => bulk({ action: 'favorite', value: true })}><Icon name="star" /></button>
+		<button class="icon-btn" aria-label="Read text again" title="Read text again" onclick={() => bulk({ action: 'ocr' })}><Icon name="refresh" /></button>
 		<button class="icon-btn" aria-label="Move to trash" title="Move to trash" onclick={() => bulk({ action: 'trash' })}><Icon name="delete" /></button>
 	</div>
 {:else}

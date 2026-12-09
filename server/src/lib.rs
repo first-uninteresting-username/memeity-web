@@ -2,11 +2,14 @@
 
 pub mod auth;
 pub mod config;
+mod cursor;
 pub mod db;
 pub mod error;
 pub mod folders;
+pub mod jobs;
 pub mod library;
 pub mod memes;
+pub mod ocr;
 mod patch;
 pub mod search;
 pub mod settings;
@@ -32,30 +35,45 @@ pub struct AppState {
     pub config: Arc<Config>,
     pub auth: Arc<auth::AuthState>,
     pub library: Arc<library::Library>,
+    pub jobs: Arc<jobs::Jobs>,
 }
 
 impl AppState {
-    /// Opens the database and applies `MEMEITY_PASSWORD`.
+    /// Opens the database and applies `MEMEITY_PASSWORD`. OCR uses PaddleOCR with the
+    /// models in `MEMEITY_MODELS`.
     pub async fn new(config: Config) -> anyhow::Result<Self> {
+        let loader = ocr::paddle(config.models_dir.clone(), config.ocr_threads);
+        Self::with_ocr(config, loader).await
+    }
+
+    /// Like [`AppState::new`] with another OCR engine (tests use a fake one).
+    pub async fn with_ocr(config: Config, ocr: ocr::Loader) -> anyhow::Result<Self> {
         let db = db::open(&config.data_dir).await?;
         let library = Arc::new(library::Library::open(&config.data_dir, db.clone()).await?);
+        let jobs = Arc::new(jobs::Jobs::new(db.clone(), library.clone(), ocr));
         let state = Self {
             db,
             config: Arc::new(config),
             auth: Default::default(),
             library,
+            jobs,
         };
         auth::init_password(&state).await?;
         Ok(state)
     }
 
     /// Background work for a running server: rescan the library now, then on filesystem
-    /// changes and periodically; purge expired trash hourly.
+    /// changes and periodically; run queued jobs (OCR); purge expired trash and old jobs
+    /// hourly.
     pub async fn start_background(&self) {
         if let Err(e) = self.library.rescan().await {
             tracing::error!("initial rescan failed: {}", e.detail);
         }
+        if let Err(e) = self.jobs.recover().await {
+            tracing::error!("can't recover the job queue: {e}");
+        }
         self.library.clone().watch();
+        self.jobs.clone().start();
         settings::auto_purge(self.clone());
     }
 }
@@ -79,6 +97,7 @@ impl AppState {
         (name = "folders", description = "Folders (directories in the library)"),
         (name = "tags", description = "Tags"),
         (name = "trash", description = "Deleted memes"),
+        (name = "jobs", description = "Background work: OCR"),
         (name = "settings", description = "Instance settings"),
         (name = "auth", description = "Password, sessions and API tokens"),
         (name = "system", description = "Health and instance info"),
@@ -122,6 +141,9 @@ fn api() -> OpenApiRouter<AppState> {
         .routes(routes!(memes::thumb))
         .routes(routes!(memes::bulk))
         .routes(routes!(memes::rescan))
+        .routes(routes!(jobs::rerun))
+        .routes(routes!(jobs::list))
+        .routes(routes!(jobs::get))
         .routes(routes!(folders::list, folders::create))
         .routes(routes!(folders::update, folders::delete))
         .routes(routes!(tags::list, tags::create))

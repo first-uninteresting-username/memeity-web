@@ -16,7 +16,7 @@ use crate::search;
 use sha2::{Digest, Sha256};
 use sqlx::SqlitePool;
 use std::path::{Path, PathBuf};
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, Notify};
 
 /// Uploads larger than this are rejected.
 pub const MAX_FILE_BYTES: usize = 25 * 1024 * 1024;
@@ -29,6 +29,8 @@ pub struct Library {
     thumbs: PathBuf,
     db: SqlitePool,
     lock: Mutex<()>,
+    /// Notified when jobs are queued (the worker in `jobs` waits on it).
+    pub wake: Notify,
 }
 
 /// A meme row as stored.
@@ -108,6 +110,7 @@ impl Library {
             thumbs: data_dir.join(".memeity/thumbs"),
             db,
             lock: Mutex::new(()),
+            wake: Notify::new(),
         };
         for dir in [&lib.root, &lib.trash, &lib.thumbs] {
             tokio::fs::create_dir_all(dir).await?;
@@ -142,6 +145,28 @@ impl Library {
             .fetch_optional(&self.db)
             .await?
             .ok_or_else(|| ApiError::not_found("No such folder."))
+    }
+
+    /// A live meme's file contents, read under the lock so a concurrent move can't get in
+    /// the way. `None` if the meme is in the trash or gone.
+    pub async fn read_live(&self, id: &str) -> ApiResult<Option<Vec<u8>>> {
+        let _g = self.lock.lock().await;
+        let m = match self.meme(id).await {
+            Ok(m) if m.trashed_at.is_none() => m,
+            Ok(_) => return Ok(None),
+            Err(e) if e.status == axum::http::StatusCode::NOT_FOUND => return Ok(None),
+            Err(e) => return Err(e),
+        };
+        let path = self.file_path(&m).await?;
+        Ok(Some(tokio::fs::read(&path).await.map_err(io)?))
+    }
+
+    /// Queues OCR for the meme if its text hasn't been read yet, and wakes the worker.
+    pub(crate) async fn queue_ocr(&self, id: Option<&str>) -> ApiResult<()> {
+        if crate::jobs::queue_ocr(&self.db, id).await? > 0 {
+            self.wake.notify_one();
+        }
+        Ok(())
     }
 
     fn dir(&self, folder_path: &str) -> PathBuf {
@@ -256,6 +281,7 @@ impl Library {
             }
         };
         search::reindex(&self.db, &id).await?;
+        self.queue_ocr(Some(&id)).await?;
         Ok(Imported::Created(id))
     }
 
@@ -361,6 +387,7 @@ impl Library {
         sqlx::query("UPDATE memes SET trashed_at = NULL, trash_file = NULL, folder_id = ?, file_name = ?, updated_at = ? WHERE id = ?")
             .bind(&folder_id).bind(&name).bind(now()).bind(id).execute(&self.db).await?;
         search::reindex(&self.db, id).await?;
+        self.queue_ocr(Some(id)).await?;
         Ok(())
     }
 

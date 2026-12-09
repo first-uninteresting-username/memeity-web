@@ -15,6 +15,12 @@ pub struct Config {
     pub public_url: Option<String>,
     /// `PORT`. Default 8080.
     pub port: u16,
+    /// `MEMEITY_MODELS`: the folder with the OCR models (`ocr::MODEL_FILES`). Default
+    /// `./models` (fetch them with `scripts/fetch-models.sh`).
+    pub models_dir: PathBuf,
+    /// `MEMEITY_OCR_THREADS`: CPU threads for OCR. Default 1, so OCR doesn't starve
+    /// requests on a small instance.
+    pub ocr_threads: usize,
 }
 
 impl Config {
@@ -26,6 +32,12 @@ impl Config {
             password: var("MEMEITY_PASSWORD"),
             public_url: var("MEMEITY_PUBLIC_URL").map(|u| u.trim_end_matches('/').to_string()),
             port: var("PORT").map(|p| p.parse()).transpose()?.unwrap_or(8080),
+            models_dir: var("MEMEITY_MODELS").unwrap_or_else(|| "models".into()).into(),
+            ocr_threads: var("MEMEITY_OCR_THREADS")
+                .map(|t| t.parse())
+                .transpose()?
+                .unwrap_or(1)
+                .max(1),
         })
     }
 

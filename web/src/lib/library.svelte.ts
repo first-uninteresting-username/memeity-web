@@ -16,6 +16,9 @@ class Library {
 	message = $state<{ text: string; id: number } | null>(null);
 	/** Bumped after changes that should reload the meme grid. */
 	version = $state(0);
+	/** OCR jobs waiting or running (0 when idle). */
+	ocrPending = $state(0);
+	#polling = false;
 
 	async refresh() {
 		const [f, t] = await Promise.all([api.GET('/api/v1/folders'), api.GET('/api/v1/tags')]);
@@ -26,6 +29,34 @@ class Library {
 	changed() {
 		this.version++;
 		this.refresh();
+		this.watchJobs();
+	}
+
+	/**
+	 * Polls the job queue while OCR has work, so the UI can show progress. When the queue
+	 * drains, the grid reloads (new text is now searchable).
+	 */
+	async watchJobs() {
+		if (this.#polling) return;
+		this.#polling = true;
+		try {
+			let was = 0;
+			for (;;) {
+				const { data } = await api.GET('/api/v1/jobs', { params: { query: { limit: 1 } } });
+				const now = data ? data.queued + data.running : 0;
+				this.ocrPending = now;
+				if (now === 0) {
+					if (was > 0) {
+						this.version++;
+					}
+					return;
+				}
+				was = now;
+				await new Promise((r) => setTimeout(r, 2000));
+			}
+		} finally {
+			this.#polling = false;
+		}
 	}
 
 	toast(text: string) {

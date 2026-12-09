@@ -54,7 +54,7 @@ stay cheap at that size. Simple beats clever.
 - Near-duplicate detection.
 - Multiple users, token scopes, webhooks, live collaboration.
 - Importing an existing memeity (Drive) library.
-- Font choice: there is one bundled font (§9 F-FONT).
+- Font choice: there is one bundled font (§9 F-FONT), plus an emoji fallback (§9 F-EMOJI).
 
 ## 3. Stack
 
@@ -264,12 +264,16 @@ Each milestone is done when its features work through the API, have tests, appea
   export), Docker image size estimated (~140 MiB; measured in M1).
 - **M1: skeleton.** Cargo + SvelteKit + flake dev shell + Dockerfile + CI (fmt, clippy, tests,
   OpenAPI drift check). Auth. `/health`, `/info`, `/api/docs`. Deploy an empty instance to
-  Orchard. _Status 2026-12-08: built and tested locally; the Docker build and the Orchard
-  deploy haven't run yet (no container runtime on the dev host)._
+  Orchard. _Status 2026-12-09: done except the Orchard deploy; the Docker image builds and
+  passes a smoke test in CI._
 - **M2: library.** Upload, real folder tree, watcher/rescan, thumbnails, metadata, tags,
   folders, trash, FTS search with sorts, copy counter. Web: grid, search, folders, tags,
   upload/paste/drop, copy. _Status 2026-12-09: done (PR #2)._
 - **M3: OCR.** Job queue, OCR worker, editable OCR text, processing state in UI.
+  _Status 2026-12-09: done. Jobs live in the `jobs` table; one worker runs them in order and
+  holds the engine only while the queue has work. `GET /jobs`, `GET /jobs/{id}`,
+  `POST /memes/{id}/ocr` (`force` for hand-corrected text), bulk `ocr`. Models are fetched
+  with `scripts/fetch-models.sh` locally and baked into the image (`MEMEITY_MODELS`)._
 - **M4: editor.** Document model, every layer type, canvas ops, history, compile+render, save.
   Web editor with a layer panel and touch-friendly handles. `docs/agents.md` editing guide.
 - **M5: templates + MCP.**
@@ -279,14 +283,15 @@ Each milestone is done when its features work through the API, have tests, appea
 
 Unanswered items use the recommendation.
 
-- **F-DESIGN**: which published design system? Recommendation: **Material Design 3** (fits a
-  phone-first, Android-installable PWA; full public spec for color, type, components). Others:
-  Apple HIG-style, IBM Carbon, GitHub Primer, Fluent 2. M1 uses M3 tokens (color roles, type
-  and shape scales) in `web/src/app.css` with hand-written components and system fonts;
-  whether to adopt a component library is decided in M2.
+- **F-DESIGN**: **Material Design 3**. M1–M3 use M3 tokens (color roles, type and shape
+  scales) in `web/src/app.css` with hand-written components and system fonts. _Decided
+  2026-12-09: adopt a Svelte M3 component library ([`m3-svelte`](https://www.npmjs.com/package/m3-svelte),
+  Svelte 5) instead of hand-writing components. The existing screens move to it in one
+  change before the M4 editor UI, so the editor is built on it from the start._
 - **F-FONT**: the one bundled font. Recommendation: **Anton** (free Impact-style meme font,
   SIL OFL). For a plain sans instead: Inter. Used for the M0 render spike; the file lives in
   `assets/fonts/`.
-- **F-EMOJI**: Anton has no emoji, and memes use them in captions. Recommendation: also bundle
-  a monochrome emoji font (Noto Emoji, OFL) as a glyph *fallback only*, so it is not a second
-  font choice (§2 Out). Check resvg's color-emoji support before picking a color font.
+- **F-EMOJI**: Anton has no emoji, and memes use them in captions. _Decided 2026-12-09:_
+  bundle **Noto Emoji** (monochrome, OFL) as a glyph *fallback only*, so it is not a second
+  font choice (§2 Out). Lands with the M4 text layer, after checking resvg's color-emoji
+  support (a color font would only replace the monochrome one).

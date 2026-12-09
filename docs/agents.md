@@ -97,7 +97,34 @@ use `POST /api/v1/trash/{id}/restore`, `DELETE /api/v1/trash/{id}` (gone for goo
 Files added, moved, renamed or deleted in `library/` on the server are picked up within
 seconds (and on `POST /api/v1/library/rescan`). A moved file keeps its tags and text.
 
+## Text in images (OCR)
+
+Every new meme is queued for OCR (English). Its `ocr_state` tells you where it is:
+
+| `ocr_state` | Meaning |
+|---|---|
+| `pending` | Queued or being read. Takes about a second per image, one image at a time. |
+| `done` | `ocr_text` holds the recognized lines, joined with `\n` (may be empty). |
+| `failed` | Couldn't be read; see the job's `error`. |
+| `manual` | Corrected by hand (`PATCH … {"ocr_text": …}`). OCR never overwrites it. |
+
+The text is searchable as soon as the job finishes. To wait for it:
+
+```sh
+# The meme's own state…
+curl -u :PASSWORD https://memes.example.com/api/v1/memes/m_… | jq .ocr_state
+# …or the queue: how much is left, and each job
+curl -u :PASSWORD 'https://memes.example.com/api/v1/jobs?meme_id=m_…'
+# → {"items": [{"id": "j_…", "kind": "ocr", "state": "queued|running|done|failed",
+#    "error": null, …}], "queued": 3, "running": 1, "next_cursor": null}
+```
+
+Read an image again with `POST /api/v1/memes/{id}/ocr` (→ `202` and the job). Text that was
+corrected by hand gets `409` unless you add `?force=true`. For many memes:
+`POST /api/v1/memes/bulk {"ids": […], "action": "ocr"}` (skips hand-corrected text).
+Finished jobs are kept for 7 days.
+
 ## Coming with later milestones
 
-OCR, captioning, SVG layers, rendering and templates (PLAN.md §8) will be documented here as
+Captioning, SVG layers, rendering and templates (PLAN.md §8) will be documented here as
 their endpoints land.

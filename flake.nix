@@ -22,6 +22,7 @@
             rustfmt
             rust-analyzer
             pkg-config
+            openssl # ort-sys downloads ONNX Runtime at build time (OCR)
             sqlite
             nodejs_22
           ];
@@ -31,7 +32,6 @@
         spike = pkgs.mkShell {
           inputsFrom = [ self.devShells.${pkgs.stdenv.hostPlatform.system}.default ];
           packages = with pkgs; [
-            openssl # ort-sys downloads ONNX Runtime at build time
             ocrs
             time
             (python3.withPackages (ps: [ ps.pillow ]))
