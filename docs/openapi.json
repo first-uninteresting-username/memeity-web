@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "memeity",
-    "description": "Self-hosted meme library. Every capability of the web UI is available here. Authenticate with a session cookie (`POST /api/v1/auth/login`), `Authorization: Bearer <token>`, or HTTP Basic with the password (`curl -u :password`). Errors are RFC 9457 problem details.",
+    "description": "Self-hosted meme library. Every capability of the web UI is available here. Authenticate with a session cookie (`POST /api/v1/auth/login`), `Authorization: Bearer <token>`, or HTTP Basic with the password (`curl -u :password`). Errors are RFC 9457 problem details. Agents: a task-oriented guide is at `/llms.txt`, and an MCP endpoint (Streamable HTTP, same credentials) is at `/mcp`.",
     "license": {
       "name": "AGPL-3.0-only",
       "identifier": "AGPL-3.0-only"

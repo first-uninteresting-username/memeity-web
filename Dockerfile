@@ -27,6 +27,8 @@ RUN apt-get update \
 WORKDIR /src
 COPY Cargo.toml Cargo.lock rustfmt.toml ./
 COPY server/ server/
+# Served as /llms.txt (compiled into the binary).
+COPY docs/agents.md docs/agents.md
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
     cargo build --release --locked -p memeity-server \

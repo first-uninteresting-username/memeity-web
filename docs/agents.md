@@ -223,6 +223,33 @@ doesn't break if the meme is deleted. Manage them with `GET`/`PATCH`/`DELETE
 /templates/{id}` (`PATCH` takes `name`, `canvas`, `layers`). An asset used by a template can't be
 deleted (`409`).
 
+## MCP
+
+`/mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server (Streamable HTTP,
+stateless) with the same credentials as the REST API: a Bearer token is best. For example,
+in an MCP client config:
+
+```json
+{ "url": "https://memes.example.com/mcp", "headers": { "Authorization": "Bearer memeity_…" } }
+```
+
+Each tool calls the REST API above, so it behaves and fails the same way; a failed call is a
+tool error whose text is the status and the problem `detail`.
+
+| Tool | REST |
+|---|---|
+| `search_memes` (`query`, `folder_id`, `tag_id`, `favorite`, `sort`, `limit`, `cursor`) | `GET /memes` |
+| `get_meme` (details plus a 640 px preview image), `update_meme` (`changes`) | `GET`/`PATCH /memes/{id}` |
+| `list_folders`, `list_tags`, `list_templates` | `GET /folders`, `/tags`, `/templates` |
+| `create_document` (`base_meme_id`, or `template_id` + `fill`, or `width`/`height`) | `POST /documents` |
+| `get_document`, `add_layer`, `update_layer` (merge patch), `delete_layer`, `move_layer`, `update_canvas`, `undo`, `redo` | the editor endpoints |
+| `render_document` (a PNG image; by default the longer side is at most 1024 px) | `GET /documents/{id}/render` |
+| `save_document`, `save_as_template` | `POST /documents/{id}/save`, `…/save-as-template` |
+
+Uploading, trash, folders and tags management, and settings are REST only.
+
+This guide is also served as `/llms.txt`.
+
 ## Coming with later milestones
 
-The MCP endpoint (M5); sharing, import from links and export (M6).
+Sharing, import from links and export (M6).

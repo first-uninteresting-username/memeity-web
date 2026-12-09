@@ -213,7 +213,7 @@ impl FromRequestParts<AppState> for Authed {
     }
 }
 
-async fn authenticate(headers: &HeaderMap, state: &AppState) -> ApiResult<Authed> {
+pub(crate) async fn authenticate(headers: &HeaderMap, state: &AppState) -> ApiResult<Authed> {
     let header = headers.get(AUTHORIZATION).and_then(|v| v.to_str().ok());
     if let Some(token) = header.and_then(|h| h.strip_prefix("Bearer ")) {
         return match lookup_token(&state.db, token.trim()).await? {
