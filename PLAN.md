@@ -202,25 +202,39 @@ previews that same SVG (with the font from `/fonts`), so the preview matches the
 
 ```jsonc
 {
-  "id": "doc_…", "revision": 7, "meme_id": "m_…" /* set once saved */,
-  "canvas": { "width": 1080, "height": 1200, "background": "#fff",
-              "crop": null, "rotation": 0 },
+  "id": "d_…", "revision": 7, "can_undo": true, "can_redo": false,
+  "base_meme_id": "m_…", "meme_id": "m_…" /* set once saved */,
+  "canvas": { "width": 1080, "height": 1200, "background": "#fff", "rotation": 0 },
   "layers": [                                    // bottom → top
-    { "id": "l1", "type": "image", "source": { "meme": "m_…" } , …common },
-    { "id": "l2", "type": "text", "text": "WHEN THE API", "size": 96,
-      "fill": "#fff", "stroke": "#000", "stroke_width": 6, "align": "center",
-      "box_width": 1000, "uppercase": true, …common },
-    { "id": "l3", "type": "shape", "shape": "arrow", "from": [0,0], "to": [200,80],
-      "stroke": "#f00", "stroke_width": 8, "fill": null, …common },
-    { "id": "l4", "type": "drawing",
+    { "id": "base", "type": "image", "source": { "meme": "m_…" }, …common },
+    { "id": "l2", "type": "text", "text": "WHEN THE API", "size": 96, "fill": "#fff",
+      "stroke": "#000", "stroke_width": 0.08 /* × size */, "align": "center",
+      "line_height": 1.15, "uppercase": true, …common },
+    { "id": "l3", "type": "shape", "shape": "arrow", "stroke": "#f00", "stroke_width": 8,
+      "fill": null, "corner_radius": 0, …common },
+    { "id": "l4", "type": "drawing", "view": [1080, 1200],
       "strokes": [{ "points": [[x,y]…], "color": "#000", "width": 6 }],
       "erase":   [{ "points": [[x,y]…], "width": 20 }], …common },
     { "id": "l5", "type": "svg", "markup": "<svg viewBox='0 0 100 100'>…</svg>", …common }
   ]
 }
 // common: name, visible, locked, opacity, transform { x, y, width, height, rotation }
-// image source: { meme } | { asset } | { slot: "name" } (template placeholder)
+// image source: { meme } | { asset }   (template slots arrive with M5)
 ```
+
+- **Every layer is a box.** `transform` places it; the content is drawn in the box's own
+  coordinates and rotates around the box center, so move/resize/rotate work the same for every
+  type. Lines and arrows run left to right through the box middle (rotate to aim them); a
+  drawing's points live in its `view` space, scaled to the box; an SVG layer scales by its
+  `viewBox`. The server sets a text layer's height from its wrapped lines.
+- **Crop and caption bars are one operation**: `PATCH /canvas {extend: {top, right, bottom,
+  left}}` grows (positive) or crops (negative) the canvas and shifts every layer, so nothing
+  moves on the picture. Canvas `rotation` (0/90/180/270) turns the whole result.
+- **Text**: one font (Anton) with Noto Emoji as a per-glyph fallback. The server wraps lines by
+  measuring with usvg, so the browser never re-wraps; the outline is drawn under the fill
+  (`paint-order: stroke`).
+- **Edits are JSON merge patches** (RFC 7396) on a layer, so a client sends only what changed.
+
 
 - **Rasterization.** Uploaded memes are bitmaps already, and they stay as uploaded (possibly
   re-encoded). An image layer embeds the bitmap untouched. Rasterizing happens only:
@@ -234,12 +248,14 @@ previews that same SVG (with the font from `/fonts`), so the preview matches the
   layers marked `slot: "top"`. `POST /documents {template_id, fill: {top: "…", image: m_…}}`
   creates a filled document in one call, so an agent can make a meme from a template in one
   request. Templates are user-defined: build a document, then "save as template".
-- **Raw SVG layer**: sanitized on write (no scripts, event handlers, `foreignObject`, external
-  `href`s; only `data:` URIs and this instance's asset/meme URLs). `resvg` never runs scripts;
-  sanitizing protects the browser preview.
+- **Raw SVG layer**: rebuilt from an element/attribute whitelist on write (no scripts, styles,
+  event handlers, `foreignObject`, animation, DTDs or external references; images only as
+  `data:` URIs or this instance's meme/asset URLs), and IDs are prefixed per layer at compile
+  time. `resvg` never runs scripts and its image resolver only gets this instance's files;
+  sanitizing protects the browser preview, which inlines the SVG.
 - **Eraser** writes into a drawing layer's own `erase` mask, so it can't touch text or images.
-- **Undo/redo**: each mutation creates a revision; undo/redo move a pointer through them. A new
-  change after an undo discards the redo branch.
+- **Undo/redo**: each mutation stores the whole content as a revision (the last 300 are kept);
+  undo/redo move a pointer through them. A new change after an undo discards the redo branch.
 - **Dragging** moves the layer locally in the browser and sends one `PATCH` on drop. The server's
   compiled SVG stays the source of truth.
 
@@ -264,8 +280,8 @@ Each milestone is done when its features work through the API, have tests, appea
   export), Docker image size estimated (~140 MiB; measured in M1).
 - **M1: skeleton.** Cargo + SvelteKit + flake dev shell + Dockerfile + CI (fmt, clippy, tests,
   OpenAPI drift check). Auth. `/health`, `/info`, `/api/docs`. Deploy an empty instance to
-  Orchard. _Status 2026-12-09: done except the Orchard deploy; the Docker image builds and
-  passes a smoke test in CI._
+  Orchard. _Status 2026-12-09: done; live on Orchard (auto-deploys `main`). Orchard's health
+  check must probe port 8080 (it defaulted to 80)._
 - **M2: library.** Upload, real folder tree, watcher/rescan, thumbnails, metadata, tags,
   folders, trash, FTS search with sorts, copy counter. Web: grid, search, folders, tags,
   upload/paste/drop, copy. _Status 2026-12-09: done (PR #2)._
@@ -276,6 +292,7 @@ Each milestone is done when its features work through the API, have tests, appea
   with `scripts/fetch-models.sh` locally and baked into the image (`MEMEITY_MODELS`)._
 - **M4: editor.** Document model, every layer type, canvas ops, history, compile+render, save.
   Web editor with a layer panel and touch-friendly handles. `docs/agents.md` editing guide.
+  _Status 2026-12-09: done. Also: assets (stickers) and `/fonts` for the preview._
 - **M5: templates + MCP.**
 - **M6: sharing, import-from-link, export/import zip, PWA + share target.**
 
@@ -294,5 +311,4 @@ Unanswered items use the recommendation.
   `assets/fonts/`.
 - **F-EMOJI**: Anton has no emoji, and memes use them in captions. _Decided 2026-12-09:_
   bundle **Noto Emoji** (monochrome, OFL) as a glyph *fallback only*, so it is not a second
-  font choice (§2 Out). Lands with the M4 text layer, after checking resvg's color-emoji
-  support (a color font would only replace the monochrome one).
+  font choice (§2 Out). Done in M4 (`assets/fonts/NotoEmoji.ttf`); resvg falls back per glyph.
