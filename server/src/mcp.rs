@@ -169,6 +169,13 @@ pub struct MemeParams {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+pub struct ShareParams {
+    meme_id: String,
+    /// Seconds until the link stops working (60 to a year; default 7 days).
+    expires_in: Option<i64>,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
 pub struct UpdateMemeParams {
     meme_id: String,
     /// Any of: title, folder_id (null = top level), tags (tag ids; replaces the set),
@@ -409,6 +416,20 @@ impl Memeity {
             Some(Value::Object(p.changes)),
         )
         .await
+    }
+
+    #[tool(
+        description = "Make a public link to a meme's image that anyone can open until it expires (default 7 days). Returns the link (url)."
+    )]
+    async fn share_meme(
+        &self,
+        Extension(parts): Extension<Parts>,
+        Parameters(p): Parameters<ShareParams>,
+    ) -> ToolResult {
+        let m = ids!(p.meme_id);
+        let body = serde_json::json!({ "expires_in": p.expires_in });
+        self.json(&parts, Method::POST, &format!("/memes/{m}/share"), Some(body))
+            .await
     }
 
     #[tool(

@@ -2292,6 +2292,65 @@
         }
       }
     },
+    "/api/v1/memes/{id}/share": {
+      "post": {
+        "tags": [
+          "sharing"
+        ],
+        "summary": "Create a public link to the meme's image. Anyone with the link can see the image until it\nexpires or is revoked; nothing else about the library is exposed.",
+        "operationId": "share_meme",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Optional",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewShare"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Share"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/memes/{id}/thumb": {
       "get": {
         "tags": [
@@ -2424,6 +2483,82 @@
             }
           },
           "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/shares": {
+      "get": {
+        "tags": [
+          "sharing"
+        ],
+        "summary": "Share links, newest first.",
+        "operationId": "list_shares",
+        "parameters": [
+          {
+            "name": "meme_id",
+            "in": "query",
+            "description": "Only this meme's links.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "expired",
+            "in": "query",
+            "description": "Include links that have expired (default false).",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Share"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/shares/{token}": {
+      "delete": {
+        "tags": [
+          "sharing"
+        ],
+        "summary": "Revoke a link: it stops working at once.",
+        "operationId": "revoke_share",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Revoked"
+          },
+          "404": {
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2964,6 +3099,58 @@
           },
           "500": {
             "description": "Database unavailable"
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
+    "/s/{token}": {
+      "get": {
+        "tags": [
+          "sharing"
+        ],
+        "summary": "The shared image. Public: no login needed.",
+        "operationId": "get_shared",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The image",
+            "content": {
+              "image/png": {},
+              "image/jpeg": {},
+              "image/webp": {}
+            }
+          },
+          "404": {
+            "description": "No such link, revoked, or the meme is in the trash",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "The link has expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -4429,6 +4616,22 @@
           }
         }
       },
+      "NewShare": {
+        "type": "object",
+        "properties": {
+          "expires_in": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Seconds until the link stops working: 60 to 31536000 (a year). Default 604800 (7 days)."
+          }
+        },
+        "example": {
+          "expires_in": 86400
+        }
+      },
       "NewTag": {
         "type": "object",
         "required": [
@@ -4890,6 +5093,43 @@
           "stroke_width": {
             "type": "number",
             "format": "double"
+          }
+        }
+      },
+      "Share": {
+        "type": "object",
+        "required": [
+          "token",
+          "meme_id",
+          "url",
+          "created_at",
+          "expires_at",
+          "expired"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "expired": {
+            "type": "boolean"
+          },
+          "expires_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "meme_id": {
+            "type": "string",
+            "example": "m_8c1b2a3d4e5f6071"
+          },
+          "token": {
+            "type": "string",
+            "example": "q2-7wXb9LmPz0aRtY4kVfA"
+          },
+          "url": {
+            "type": "string",
+            "description": "The public link: absolute when `MEMEITY_PUBLIC_URL` is set, else a path.",
+            "example": "https://memes.example.com/s/q2-7wXb9LmPz0aRtY4kVfA"
           }
         }
       },
@@ -5388,6 +5628,10 @@
     {
       "name": "trash",
       "description": "Deleted memes"
+    },
+    {
+      "name": "sharing",
+      "description": "Public, expiring links to a meme's image"
     },
     {
       "name": "jobs",

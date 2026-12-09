@@ -289,6 +289,7 @@ async fn changing_the_password_env_signs_out_sessions() {
 async fn every_operation_requires_auth_unless_public() {
     const PUBLIC: &[(&str, &str)] = &[
         ("get", "/health"),
+        ("get", "/s/{token}"),
         ("get", "/api/v1/auth/session"),
         ("post", "/api/v1/auth/setup"),
         ("post", "/api/v1/auth/login"),

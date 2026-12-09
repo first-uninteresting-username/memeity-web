@@ -85,6 +85,21 @@ you get `duplicate` and the existing meme. Images are stored unchanged.
   `PATCH /api/v1/folders/{id}` (rename/move), `DELETE /api/v1/folders/{id}?recursive=true`.
 - Tags: `GET/POST /api/v1/tags`, `PATCH`/`DELETE /api/v1/tags/{id}`. Names have no spaces.
 
+## Share a link
+
+```sh
+curl -u :PASSWORD -X POST https://memes.example.com/api/v1/memes/m_…/share \
+  -H 'content-type: application/json' -d '{"expires_in": 86400}'
+# → {"token": "…", "url": "https://memes.example.com/s/…", "expires_at": …, "expired": false}
+```
+
+The `url` serves the image to anyone, without credentials, until it expires (`expires_in`:
+60 seconds to a year, default 7 days). Then it answers `410`. `GET /api/v1/shares` lists links
+(`?meme_id=`, `?expired=true`). `DELETE /api/v1/shares/{token}` revokes one at once. A meme in
+the trash isn't served. `url` is absolute only when the server knows its public address
+(`MEMEITY_PUBLIC_URL`); otherwise it's a path on this server. Copying the image is usually
+better than sharing a link.
+
 ## Delete and restore
 
 `DELETE /api/v1/memes/{id}` moves a meme to the trash. `GET /api/v1/trash` lists the trash;
@@ -240,6 +255,7 @@ tool error whose text is the status and the problem `detail`.
 |---|---|
 | `search_memes` (`query`, `folder_id`, `tag_id`, `favorite`, `sort`, `limit`, `cursor`) | `GET /memes` |
 | `get_meme` (details plus a 640 px preview image), `update_meme` (`changes`) | `GET`/`PATCH /memes/{id}` |
+| `share_meme` (`expires_in` seconds) | `POST /memes/{id}/share` |
 | `list_folders`, `list_tags`, `list_templates` | `GET /folders`, `/tags`, `/templates` |
 | `create_document` (`base_meme_id`, or `template_id` + `fill`, or `width`/`height`) | `POST /documents` |
 | `get_document`, `add_layer`, `update_layer` (merge patch), `delete_layer`, `move_layer`, `update_canvas`, `undo`, `redo` | the editor endpoints |

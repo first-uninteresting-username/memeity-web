@@ -52,6 +52,8 @@ import alignLeftIcon from '@ktibow/iconset-material-symbols/format-align-left';
 import alignCenterIcon from '@ktibow/iconset-material-symbols/format-align-center';
 import alignRightIcon from '@ktibow/iconset-material-symbols/format-align-right';
 import templateIcon from '@ktibow/iconset-material-symbols/space-dashboard-outline';
+import shareIcon from '@ktibow/iconset-material-symbols/share-outline';
+import linkIcon from '@ktibow/iconset-material-symbols/link';
 
 export const icons = {
 	add,
@@ -105,4 +107,6 @@ export const icons = {
 	alignCenter: alignCenterIcon,
 	alignRight: alignRightIcon,
 	template: templateIcon,
+	share: shareIcon,
+	link: linkIcon,
 };

@@ -163,6 +163,9 @@ pub fn auto_purge(state: AppState) {
             if let Err(e) = state.jobs.prune().await {
                 tracing::error!("pruning old jobs failed: {e}");
             }
+            if let Err(e) = crate::shares::prune(&state).await {
+                tracing::error!("pruning expired share links failed: {}", e.detail);
+            }
         }
     });
 }

@@ -17,6 +17,7 @@ pub mod ocr;
 mod patch;
 pub mod search;
 pub mod settings;
+pub mod shares;
 mod system;
 pub mod tags;
 pub mod templates;
@@ -108,6 +109,7 @@ impl AppState {
         (name = "folders", description = "Folders (directories in the library)"),
         (name = "tags", description = "Tags"),
         (name = "trash", description = "Deleted memes"),
+        (name = "sharing", description = "Public, expiring links to a meme's image"),
         (name = "jobs", description = "Background work: OCR"),
         (name = "editor", description = "Layered documents: edit, render, save as memes"),
         (name = "templates", description = "Layered documents with slots to fill, for starting new memes"),
@@ -153,6 +155,9 @@ fn api() -> OpenApiRouter<AppState> {
         .routes(routes!(memes::file))
         .routes(routes!(memes::thumb))
         .routes(routes!(memes::bulk))
+        .routes(routes!(shares::create))
+        .routes(routes!(shares::list))
+        .routes(routes!(shares::revoke))
         .routes(routes!(memes::rescan))
         .routes(routes!(jobs::rerun))
         .routes(routes!(jobs::list))
@@ -200,6 +205,7 @@ fn api() -> OpenApiRouter<AppState> {
     OpenApiRouter::with_openapi(ApiDoc::openapi())
         .nest("/api/v1", v1)
         .routes(routes!(system::health))
+        .routes(routes!(shares::public))
 }
 
 /// The OpenAPI document, as committed in `docs/openapi.json`.

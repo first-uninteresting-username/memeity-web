@@ -309,7 +309,7 @@ Each milestone is done when its features work through the API, have tests, appea
   _Status 2026-12-09: done. Also: assets (stickers) and `/fonts` for the preview._
 - **M5: templates + MCP.** _Status 2026-12-09: done. Templates: API, editor slot field, save
   as template, Templates page with a fill form. MCP: `/mcp` (rmcp 3.12, stateless, JSON
-  responses) with 18 tools that call the REST router in-process with the caller's
+  responses) with 19 tools (18 in M5, plus `share_meme` in M6) that call the REST router in-process with the caller's
   credentials, so they can't drift from REST; rmcp's loopback-only `Host` check is off
   because every request is authenticated. `/llms.txt` serves `docs/agents.md`._
 - **M6: sharing, import-from-link, export/import zip, PWA + share target.**
