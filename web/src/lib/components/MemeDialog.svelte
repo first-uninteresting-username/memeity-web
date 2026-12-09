@@ -31,6 +31,35 @@
 
 	onMount(() => dialog.showModal());
 
+	// While OCR is queued or running, check back until the text arrives.
+	$effect(() => {
+		if (meme.ocr_state !== 'pending') return;
+		const id = meme.id;
+		const t = setInterval(async () => {
+			const { data } = await api.GET('/api/v1/memes/{id}', { params: { path: { id } } });
+			if (data && data.ocr_state !== 'pending') onchange(data);
+		}, 2000);
+		return () => clearInterval(t);
+	});
+
+	async function readAgain() {
+		const force = meme.ocr_state === 'manual';
+		if (force && !confirm('Replace your corrected text with freshly recognized text?')) return;
+		const { error } = await api.POST('/api/v1/memes/{id}/ocr', {
+			params: { path: { id: meme.id }, query: { force } }
+		});
+		if (error) return lib.toast(errorText(error));
+		onchange({ ...meme, ocr_state: 'pending' });
+		lib.watchJobs();
+	}
+
+	const ocrNote: Record<string, string> = {
+		pending: 'Reading the text in the image…',
+		done: 'Found automatically. Fix mistakes here.',
+		failed: 'Couldn’t read the text in this image.',
+		manual: 'Corrected by you; never overwritten.'
+	};
+
 	async function save(patch: Patch) {
 		const { data, error } = await api.PATCH('/api/v1/memes/{id}', {
 			params: { path: { id: meme.id } },
@@ -139,14 +168,20 @@
 
 			<div class="field">
 				<label for="m-ocr">Text in the image</label>
-				<textarea id="m-ocr" bind:value={ocr} onblur={() => saveText('ocr_text', ocr, meme.ocr_text)}></textarea>
-				<span class="supporting">
-					{meme.ocr_state === 'pending'
-						? 'Text recognition hasn’t run yet.'
-						: meme.ocr_state === 'manual'
-							? 'Edited by you; never overwritten.'
-							: 'Found automatically. Fix mistakes here.'}
-				</span>
+				<textarea
+					id="m-ocr"
+					bind:value={ocr}
+					placeholder={meme.ocr_state === 'pending' ? 'Reading…' : meme.ocr_state === 'done' ? 'No text found' : ''}
+					onblur={() => saveText('ocr_text', ocr, meme.ocr_text)}
+				></textarea>
+				<div class="ocr-row">
+					<span class="supporting" class:error={meme.ocr_state === 'failed'}>{ocrNote[meme.ocr_state] ?? ''}</span>
+					{#if meme.ocr_state !== 'pending'}
+						<button class="btn btn-text small" onclick={readAgain}>
+							<Icon name="refresh" size={18} />{meme.ocr_state === 'failed' ? 'Try again' : 'Read again'}
+						</button>
+					{/if}
+				</div>
 			</div>
 
 			<div class="field">
@@ -261,6 +296,20 @@
 		color: inherit;
 		font: inherit;
 		font-size: 14px;
+	}
+	.ocr-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		min-height: 40px;
+	}
+	.ocr-row .error {
+		color: var(--md-sys-color-error);
+	}
+	.small {
+		height: 32px;
+		flex-shrink: 0;
 	}
 	.meta {
 		color: var(--md-sys-color-on-surface-variant);

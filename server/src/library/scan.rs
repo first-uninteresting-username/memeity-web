@@ -269,6 +269,9 @@ impl Library {
         for id in &touched {
             search::reindex(&self.db, id).await?;
         }
+        if report.added + report.restored > 0 {
+            self.queue_ocr(None).await?;
+        }
         if report != ScanReport::default() {
             tracing::info!(?report, "library rescanned");
         }

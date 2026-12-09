@@ -48,34 +48,7 @@ impl Lib {
     }
 
     async fn upload(&self, files: &[(&str, Vec<u8>)], folder: Option<&str>) -> Res {
-        let boundary = "XmemeityX";
-        let mut body = Vec::new();
-        if let Some(f) = folder {
-            body.extend(
-                format!("--{boundary}\r\ncontent-disposition: form-data; name=\"folder_id\"\r\n\r\n{f}\r\n")
-                    .as_bytes(),
-            );
-        }
-        for (name, bytes) in files {
-            body.extend(
-                format!("--{boundary}\r\ncontent-disposition: form-data; name=\"file\"; filename=\"{name}\"\r\ncontent-type: application/octet-stream\r\n\r\n")
-                    .as_bytes(),
-            );
-            body.extend(bytes);
-            body.extend(b"\r\n");
-        }
-        body.extend(format!("--{boundary}--\r\n").as_bytes());
-        let req = Request::builder()
-            .method(Method::POST)
-            .uri("/api/v1/memes")
-            .header("authorization", &self.auth)
-            .header(
-                header::CONTENT_TYPE,
-                format!("multipart/form-data; boundary={boundary}"),
-            )
-            .body(Body::from(body))
-            .unwrap();
-        send(&self.i.app, req).await
+        upload(&self.i.app, &self.auth, files, folder).await
     }
 
     /// Uploads one image and returns its id.

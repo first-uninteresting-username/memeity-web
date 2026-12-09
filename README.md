@@ -7,7 +7,7 @@ filename, text in the image (OCR) or what they show, tag them, and edit them wit
 layer-based editor (including raw SVG layers). Everything runs on the server behind a
 documented API, so you can build your own frontend or let agents use it.
 
-Status: M1 (skeleton: auth, API docs, web shell). See [PLAN.md](PLAN.md).
+Status: M3 (library, search, OCR). See [PLAN.md](PLAN.md).
 
 ## Run
 
@@ -24,12 +24,15 @@ Then open http://localhost:8080. API docs: `/api/docs`. Agent guide: [docs/agent
 | `MEMEITY_PUBLIC_URL` | – | Public base URL (share links, PWA, `Secure` cookies when https). |
 | `MEMEITY_DATA` | `/data` | Library and database. |
 | `PORT` | `8080` | |
+| `MEMEITY_MODELS` | `./models` (`/app/models` in the image) | OCR models. |
+| `MEMEITY_OCR_THREADS` | `1` | CPU threads for OCR. |
 
 ## Develop
 
 Tools come from the Nix dev shell (`nix develop`).
 
 ```sh
+scripts/fetch-models.sh                     # OCR models into ./models (once)
 cargo run -p memeity-server                 # API on :8080 (data in ./data)
 cd web && npm install && npm run dev        # UI with hot reload, proxies /api to :8080
 cargo test                                  # includes the docs/openapi.json drift check

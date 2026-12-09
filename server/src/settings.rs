@@ -160,6 +160,9 @@ pub fn auto_purge(state: AppState) {
                 Ok(n) => tracing::info!("purged {n} memes from the trash"),
                 Err(e) => tracing::error!("auto-purge failed: {}", e.detail),
             }
+            if let Err(e) = state.jobs.prune().await {
+                tracing::error!("pruning old jobs failed: {e}");
+            }
         }
     });
 }

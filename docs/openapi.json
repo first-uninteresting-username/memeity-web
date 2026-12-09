@@ -423,6 +423,114 @@
         }
       }
     },
+    "/api/v1/jobs": {
+      "get": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Background jobs: OCR of new memes. Finished jobs are kept for 7 days.",
+        "operationId": "list_jobs",
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "description": "Only jobs in this state.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/JobState"
+            }
+          },
+          {
+            "name": "meme_id",
+            "in": "query",
+            "description": "Only jobs for this meme.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "From the previous page's `next_cursor`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Page size, 1–200 (default 50).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/{id}": {
+      "get": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "One job.",
+        "operationId": "get_job",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/library/rescan": {
       "post": {
         "tags": [
@@ -832,6 +940,65 @@
             }
           },
           "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/memes/{id}/ocr": {
+      "post": {
+        "tags": [
+          "memes"
+        ],
+        "summary": "Read the text in the image again. The meme's `ocr_state` is `pending` until the job\nfinishes; poll the job or the meme. Refused for hand-corrected text unless `force=true`.",
+        "operationId": "rerun_ocr",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "force",
+            "in": "query",
+            "description": "Also replace text that was corrected by hand.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Queued",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Text was corrected by hand",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1382,6 +1549,21 @@
                 ]
               }
             }
+          },
+          {
+            "type": "object",
+            "description": "Read the text in the images again (skips text corrected by hand). Poll `GET /jobs`.",
+            "required": [
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "ocr"
+                ]
+              }
+            }
           }
         ]
       },
@@ -1424,7 +1606,7 @@
           "updated": {
             "type": "integer",
             "format": "int64",
-            "description": "Memes changed.",
+            "description": "Memes changed (for `ocr`: memes queued).",
             "minimum": 0
           }
         }
@@ -1592,6 +1774,111 @@
           }
         }
       },
+      "Job": {
+        "type": "object",
+        "description": "A background job.",
+        "required": [
+          "id",
+          "kind",
+          "state",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Unix seconds."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it failed."
+          },
+          "finished_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "id": {
+            "type": "string",
+            "example": "j_3a4b5c6d7e8f9012"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/JobKind"
+          },
+          "meme_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The meme it works on.",
+            "example": "m_8c1b2a3d4e5f6071"
+          },
+          "started_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "state": {
+            "$ref": "#/components/schemas/JobState"
+          }
+        }
+      },
+      "JobKind": {
+        "type": "string",
+        "enum": [
+          "ocr"
+        ]
+      },
+      "JobPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "queued",
+          "running"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Job"
+            },
+            "description": "Newest first."
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `cursor` to get the next page; `null` on the last page."
+          },
+          "queued": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Jobs waiting to run (whole queue, ignoring the filters)."
+          },
+          "running": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Jobs running now (whole queue)."
+          }
+        }
+      },
+      "JobState": {
+        "type": "string",
+        "enum": [
+          "queued",
+          "running",
+          "done",
+          "failed"
+        ]
+      },
       "Meme": {
         "type": "object",
         "description": "A meme: an image file in the library plus its metadata.",
@@ -1662,7 +1949,7 @@
           },
           "ocr_state": {
             "type": "string",
-            "description": "`pending`, `done`, `failed`, or `manual` (edited by hand; never re-OCR'd).",
+            "description": "`pending` (queued for OCR; see `GET /jobs`), `done`, `failed`, or `manual` (corrected\nby hand; OCR never overwrites it unless forced).",
             "example": "pending"
           },
           "ocr_text": {
@@ -2249,6 +2536,10 @@
     {
       "name": "trash",
       "description": "Deleted memes"
+    },
+    {
+      "name": "jobs",
+      "description": "Background work: OCR"
     },
     {
       "name": "settings",

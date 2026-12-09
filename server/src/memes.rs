@@ -4,14 +4,12 @@ use crate::auth::Authed;
 use crate::db::now;
 use crate::error::{ApiError, ApiResult, Problem};
 use crate::library::{Imported, MemeRow, ScanReport, thumbs};
-use crate::{AppState, patch, search, settings};
+use crate::{AppState, cursor, jobs, patch, search, settings};
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::{Multipart, Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use base64::Engine as _;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde::{Deserialize, Serialize};
 use sqlx::{QueryBuilder, Sqlite};
 use std::collections::HashMap;
@@ -48,7 +46,8 @@ pub struct Meme {
     pub tags: Vec<TagRef>,
     /// Text found in the image (editable).
     pub ocr_text: String,
-    /// `pending`, `done`, `failed`, or `manual` (edited by hand; never re-OCR'd).
+    /// `pending` (queued for OCR; see `GET /jobs`), `done`, `failed`, or `manual` (corrected
+    /// by hand; OCR never overwrites it unless forced).
     #[schema(example = "pending")]
     pub ocr_state: String,
     pub notes: String,
@@ -298,15 +297,7 @@ pub async fn list(
     let query = search::parse(p.q.as_deref().unwrap_or(""));
     let uses_fts = query.terms.iter().any(|t| t.chars().count() >= 3);
     let limit = p.limit.unwrap_or(60).clamp(1, 200) as i64;
-    let offset = match &p.cursor {
-        Some(c) => URL_SAFE_NO_PAD
-            .decode(c)
-            .ok()
-            .and_then(|b| String::from_utf8(b).ok())
-            .and_then(|s| s.strip_prefix("o:").and_then(|n| n.parse::<i64>().ok()))
-            .ok_or_else(|| ApiError::bad_request("Invalid cursor."))?,
-        None => 0,
-    };
+    let offset = cursor::decode(p.cursor.as_deref())?;
     let folder_path = match p.folder.as_deref() {
         None | Some("root") => None,
         Some(id) => Some(state.library.folder_path(Some(id)).await?),
@@ -374,8 +365,7 @@ pub async fn list(
         .push(" OFFSET ")
         .push_bind(offset);
     let rows: Vec<MemeRow> = qb.build_query_as().fetch_all(&state.db).await?;
-    let next_cursor =
-        (offset + limit < total).then(|| URL_SAFE_NO_PAD.encode(format!("o:{}", offset + limit)));
+    let next_cursor = cursor::next(offset, limit, total);
     Ok(Json(MemePage {
         items: load(&state, rows).await?,
         next_cursor,
@@ -449,6 +439,11 @@ pub async fn update(
         sqlx::query("UPDATE memes SET ocr_text = ?, ocr_state = 'manual', updated_at = ? WHERE id = ?")
             .bind(text.trim())
             .bind(t)
+            .bind(&id)
+            .execute(&state.db)
+            .await?;
+        // Its result would be ignored anyway.
+        sqlx::query("DELETE FROM jobs WHERE meme_id = ? AND state = 'queued'")
             .bind(&id)
             .execute(&state.db)
             .await?;
@@ -666,6 +661,8 @@ pub enum BulkAction {
     },
     /// Move to the trash.
     Trash,
+    /// Read the text in the images again (skips text corrected by hand). Poll `GET /jobs`.
+    Ocr,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -678,7 +675,7 @@ pub struct BulkRequest {
 
 #[derive(Serialize, ToSchema)]
 pub struct BulkResult {
-    /// Memes changed.
+    /// Memes changed (for `ocr`: memes queued).
     pub updated: u64,
 }
 
@@ -734,6 +731,16 @@ pub async fn bulk(
             for id in &req.ids {
                 state.library.trash(id).await?;
             }
+        }
+        BulkAction::Ocr => {
+            let mut queued = 0;
+            for id in &req.ids {
+                if state.library.meme(id).await?.ocr_state != "manual" {
+                    jobs::rerun_ocr(&state, id, false).await?;
+                    queued += 1;
+                }
+            }
+            return Ok(Json(BulkResult { updated: queued }));
         }
     }
     Ok(Json(BulkResult {

@@ -14,6 +14,7 @@
 		if (!data?.authenticated) return goto('/login');
 		await lib.refresh();
 		ready = true;
+		lib.watchJobs();
 	});
 
 	// Snackbar: hide 4 s after the latest message.
@@ -108,6 +109,12 @@
 			{/if}
 
 			<div class="divider"></div>
+			{#if lib.ocrPending}
+				<div class="ocr-status body-medium" role="status">
+					<span>Reading text · {lib.ocrPending} left</span>
+					<span class="progress" aria-hidden="true"></span>
+				</div>
+			{/if}
 			<a class="nav-item" class:active={page.url.pathname === '/trash'} href="/trash" onclick={nav}>
 				<Icon name="delete" /><span class="label">Trash</span>
 			</a>
@@ -207,6 +214,45 @@
 		justify-content: space-between;
 		padding: 16px 8px 4px 16px;
 		color: var(--md-sys-color-on-surface-variant);
+	}
+	.ocr-status {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		padding: 8px 16px 12px;
+		color: var(--md-sys-color-on-surface-variant);
+	}
+	/* M3 indeterminate linear progress indicator. */
+	.progress {
+		position: relative;
+		height: 4px;
+		overflow: hidden;
+		border-radius: 2px;
+		background: var(--md-sys-color-secondary-container);
+	}
+	.progress::after {
+		content: '';
+		position: absolute;
+		inset: 0 auto 0 0;
+		width: 40%;
+		border-radius: 2px;
+		background: var(--md-sys-color-primary);
+		animation: progress 1.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+	}
+	@keyframes progress {
+		from {
+			transform: translateX(-100%);
+		}
+		to {
+			transform: translateX(250%);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.progress::after {
+			animation: none;
+			width: 100%;
+			opacity: 0.5;
+		}
 	}
 	.divider {
 		height: 1px;
