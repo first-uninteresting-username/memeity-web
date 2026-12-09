@@ -107,6 +107,7 @@ async fn mcp_needs_credentials_and_lists_tools() {
             "delete_layer",
             "get_document",
             "get_meme",
+            "import_from_link",
             "list_folders",
             "list_tags",
             "list_templates",
@@ -116,6 +117,7 @@ async fn mcp_needs_credentials_and_lists_tools() {
             "save_as_template",
             "save_document",
             "search_memes",
+            "share_meme",
             "undo",
             "update_canvas",
             "update_layer",
@@ -169,6 +171,20 @@ async fn mcp_finds_edits_renders_and_saves() {
     .await;
     assert_eq!(m["notes"], "from mcp");
     assert_eq!(ok(&i, &auth, "list_tags", json!({})).await[0]["meme_count"], 1);
+    let share = ok(
+        &i,
+        &auth,
+        "share_meme",
+        json!({ "meme_id": meme, "expires_in": 3600 }),
+    )
+    .await;
+    let url = share["url"].as_str().unwrap();
+    assert_eq!(
+        call(&i.app, axum::http::Method::GET, url, None, None)
+            .await
+            .status,
+        StatusCode::OK
+    );
 
     // Edit: caption bar, caption, undo/redo, render, save.
     let doc = ok(&i, &auth, "create_document", json!({ "base_meme_id": meme })).await;

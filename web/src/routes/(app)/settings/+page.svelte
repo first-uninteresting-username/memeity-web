@@ -8,6 +8,8 @@
 
 	type Settings = components['schemas']['Settings'];
 	type Token = components['schemas']['ApiToken'];
+	type Share = components['schemas']['Share'];
+	type Report = components['schemas']['ImportReport'];
 
 	let settings = $state<Settings | null>(null);
 	let tokens = $state<Token[]>([]);
@@ -16,6 +18,10 @@
 	let rescanning = $state(false);
 	let revoking = $state<Token | null>(null);
 	let revokeOpen = $state(false);
+	let shares = $state<Share[]>([]);
+	let importing = $state(false);
+	let report = $state<Report | null>(null);
+	let importFile: HTMLInputElement;
 
 	const sorts = [
 		{ text: 'Newest first', value: 'newest' },
@@ -25,10 +31,40 @@
 	];
 
 	onMount(async () => {
-		const [s, t] = await Promise.all([api.GET('/api/v1/settings'), api.GET('/api/v1/auth/tokens')]);
+		const [s, t, sh] = await Promise.all([
+			api.GET('/api/v1/settings'),
+			api.GET('/api/v1/auth/tokens'),
+			api.GET('/api/v1/shares')
+		]);
 		settings = s.data ?? null;
 		tokens = t.data ?? [];
+		shares = sh.data ?? [];
 	});
+
+	async function importZip(e: Event) {
+		const input = e.target as HTMLInputElement;
+		const f = input.files?.[0];
+		input.value = '';
+		if (!f) return;
+		importing = true;
+		report = null;
+		const form = new FormData();
+		form.append('file', f, f.name);
+		const { data, error } = await api.POST('/api/v1/import', { body: {} as never, bodySerializer: () => form });
+		importing = false;
+		if (error || !data) return lib.toast(errorText(error));
+		report = data;
+		lib.changed();
+		await lib.refresh();
+	}
+
+	async function revokeShare(token: string) {
+		const { error } = await api.DELETE('/api/v1/shares/{token}', { params: { path: { token } } });
+		if (error) return lib.toast(errorText(error));
+		shares = shares.filter((s) => s.token !== token);
+	}
+
+	const absolute = (url: string) => (url.startsWith('/') ? location.origin + url : url);
 
 	async function update(patch: components['schemas']['SettingsPatch']) {
 		const { data, error } = await api.PATCH('/api/v1/settings', { body: patch });
@@ -102,6 +138,53 @@
 			</div>
 		</section>
 	{/if}
+
+	<section>
+		<h2 class="title-medium">Export and import</h2>
+		<p class="body-medium muted">
+			An export is one zip with every meme (in its folders), tags, text, notes, editor documents and templates. The trash
+			isn’t included. Importing one adds what’s missing; memes you already have stay as they are.
+		</p>
+		<div class="row">
+			<Button variant="tonal" href="/api/v1/export" download>Export library</Button>
+			<Button variant="outlined" disabled={importing} onclick={() => importFile.click()}>
+				{importing ? 'Importing…' : 'Import an export'}
+			</Button>
+		</div>
+		{#if report}
+			<div class="created" role="status">
+				<p class="body-medium">
+					Imported {report.memes_created} new memes ({report.memes_existing} you already had), {report.folders_created} folders,
+					{report.tags_created} tags, {report.templates} templates and {report.documents} documents.
+				</p>
+				{#if report.errors.length}
+					<p class="body-medium">Not imported:</p>
+					<ul class="errors">
+						{#each report.errors as e, i (i)}<li class="body-small">{e}</li>{/each}
+					</ul>
+				{/if}
+			</div>
+		{/if}
+		<input bind:this={importFile} class="visually-hidden" type="file" accept=".zip,application/zip" onchange={importZip} />
+	</section>
+
+	<section>
+		<h2 class="title-medium">Share links</h2>
+		{#if shares.length}
+			<ul>
+				{#each shares as s (s.token)}
+					<ListItem headline={absolute(s.url)} supporting="Expires {new Date(s.expires_at * 1000).toLocaleString()}">
+						{#snippet trailing()}
+							<Button variant="text" onclick={() => revokeShare(s.token)}>Revoke</Button>
+						{/snippet}
+					</ListItem>
+					<Divider />
+				{/each}
+			</ul>
+		{:else}
+			<p class="body-medium muted">No active links. Share a meme from its details.</p>
+		{/if}
+	</section>
 
 	<section>
 		<h2 class="title-medium">API tokens</h2>
@@ -207,5 +290,17 @@
 		list-style: none;
 		margin: 0;
 		padding: 0;
+	}
+	ul :global(.headline) {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	ul :global(.body) {
+		min-width: 0;
+	}
+	.errors {
+		list-style: disc;
+		padding-left: 20px;
 	}
 </style>

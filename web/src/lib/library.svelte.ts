@@ -85,13 +85,26 @@ class Library {
 			bodySerializer: () => form
 		});
 		if (error || !data) return this.toast(errorText(error));
+		this.report(data);
+	}
+
+	/** Saves every picture in a post on X, Reddit, Bluesky or Imgur (the server fetches it). */
+	async importLink(url: string, folderId: string | null) {
+		this.toast('Fetching the post…');
+		const { data, error } = await api.POST('/api/v1/memes/import', { body: { url, folder_id: folderId } });
+		if (error || !data) return this.toast(errorText(error));
+		this.report(data);
+	}
+
+	/** Sums up upload results in the snackbar. */
+	report(data: UploadResult[]) {
 		const count = (s: UploadResult['status']) => data.filter((r) => r.status === s).length;
 		const parts = [];
 		if (count('created')) parts.push(`${count('created')} added`);
 		if (count('duplicate')) parts.push(`${count('duplicate')} already in the library`);
 		const rejected = data.filter((r) => r.status === 'rejected');
 		if (rejected.length) parts.push(`${rejected.length} skipped (${rejected[0].error})`);
-		this.toast(parts.join(', ') || 'Nothing uploaded');
+		this.toast(parts.join(', ') || 'Nothing added');
 		this.changed();
 	}
 

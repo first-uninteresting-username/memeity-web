@@ -15,6 +15,7 @@
 		TextFieldOutlinedMultiline
 	} from 'm3-svelte';
 	import { onMount } from 'svelte';
+	import ShareDialog from './ShareDialog.svelte';
 
 	type Patch = components['schemas']['MemePatch'];
 
@@ -52,6 +53,8 @@
 		}, 2000);
 		return () => clearInterval(t);
 	});
+
+	let sharing = $state(false);
 
 	// Re-reading hand-corrected text replaces it, so ask first.
 	let confirmOcr = $state(false);
@@ -148,6 +151,9 @@
 				<Button variant="text" iconType="full" href={meme.file_url} download={meme.file_name} aria-label="Download" title="Download"
 					><Icon icon={icons.download} /></Button
 				>
+				<Button variant="text" iconType="full" aria-label="Share a link" title="Share a link" onclick={() => (sharing = true)}
+					><Icon icon={icons.share} /></Button
+				>
 				<span class="spacer"></span>
 				<Button
 					variant={meme.favorite ? 'tonal' : 'text'}
@@ -228,6 +234,8 @@
 			</div>
 		</div>
 	</div>
+
+	<ShareDialog memeId={meme.id} title={meme.title} bind:open={sharing} />
 
 	<Dialog headline="Replace your corrected text?" icon={icons.refresh} bind:open={confirmOcr}>
 		OCR will read the image again and overwrite the text you corrected.

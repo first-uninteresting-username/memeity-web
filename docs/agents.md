@@ -74,6 +74,21 @@ curl -u :PASSWORD -F file=@"this is fine.png" -F file=@other.jpg \
 The file name (without extension) becomes the title. Exact duplicates aren't stored twice:
 you get `duplicate` and the existing meme. Images are stored unchanged.
 
+## Add memes from a link
+
+```sh
+curl -u :PASSWORD -X POST https://memes.example.com/api/v1/memes/import \
+  -H 'content-type: application/json' -d '{"url": "https://x.com/someone/status/1349…"}'
+# → one result per picture, like uploads: [{"status": "created", "meme": {…}, …}]
+```
+
+Works for posts on X, Reddit and Bluesky (every picture in the post) and Imgur image links.
+Pictures are saved at full size, titled after the post's text, with `source_url` set to the
+link; `folder_id` is optional. A link to one photo of a tweet (`…/photo/2`) saves just that
+one. Videos and GIFs can't be saved (`422`). Other sites and Imgur albums are a `400`. When
+the site can't be reached or refuses (Reddit blocks many servers), it's a `502`: download
+the picture and upload it instead.
+
 ## Organize
 
 - `PATCH /api/v1/memes/{id}` with any of `title` (renames the file on disk), `folder_id`
@@ -85,12 +100,47 @@ you get `duplicate` and the existing meme. Images are stored unchanged.
   `PATCH /api/v1/folders/{id}` (rename/move), `DELETE /api/v1/folders/{id}?recursive=true`.
 - Tags: `GET/POST /api/v1/tags`, `PATCH`/`DELETE /api/v1/tags/{id}`. Names have no spaces.
 
+## Share a link
+
+```sh
+curl -u :PASSWORD -X POST https://memes.example.com/api/v1/memes/m_…/share \
+  -H 'content-type: application/json' -d '{"expires_in": 86400}'
+# → {"token": "…", "url": "https://memes.example.com/s/…", "expires_at": …, "expired": false}
+```
+
+The `url` serves the image to anyone, without credentials, until it expires (`expires_in`:
+60 seconds to a year, default 7 days). Then it answers `410`. `GET /api/v1/shares` lists links
+(`?meme_id=`, `?expired=true`). `DELETE /api/v1/shares/{token}` revokes one at once. A meme in
+the trash isn't served. `url` is absolute only when the server knows its public address
+(`MEMEITY_PUBLIC_URL`); otherwise it's a path on this server. Copying the image is usually
+better than sharing a link.
+
 ## Delete and restore
 
 `DELETE /api/v1/memes/{id}` moves a meme to the trash. `GET /api/v1/trash` lists the trash;
 use `POST /api/v1/trash/{id}/restore`, `DELETE /api/v1/trash/{id}` (gone for good) or
 `DELETE /api/v1/trash` (empty it). Trashed memes are deleted for good after
 `trash_retention_days` (`GET/PATCH /api/v1/settings`, default 30).
+
+## Export and import
+
+```sh
+curl -u :PASSWORD -o memeity.zip https://memes.example.com/api/v1/export
+curl -u :PASSWORD -F file=@memeity.zip https://other.example.com/api/v1/import
+# → {"memes_created": 412, "memes_existing": 3, "folders_created": 9, "tags_created": 14,
+#    "assets": 5, "templates": 2, "documents": 30, "errors": []}
+```
+
+The export is one zip: `memeity.json` (metadata), `library/…` (every meme not in the trash,
+byte for byte, in its folders) and `assets/…`. It holds tags, text from images, notes,
+favorites, copy counts, editor documents (their current state, not their history) and
+templates. Share links, API tokens and settings aren't exported.
+
+Import merges: folders are matched by path and tags by name. An image the library already has
+keeps its own details and only gains the export's tags. Text that was already read isn't read
+again. Importing the same export twice adds no memes, but does add its documents and
+templates again. Items that can't be imported are listed in `errors`; the rest still
+imports. The request finishes when the import does.
 
 ## Changes made directly in the library folder
 
@@ -240,6 +290,8 @@ tool error whose text is the status and the problem `detail`.
 |---|---|
 | `search_memes` (`query`, `folder_id`, `tag_id`, `favorite`, `sort`, `limit`, `cursor`) | `GET /memes` |
 | `get_meme` (details plus a 640 px preview image), `update_meme` (`changes`) | `GET`/`PATCH /memes/{id}` |
+| `share_meme` (`expires_in` seconds) | `POST /memes/{id}/share` |
+| `import_from_link` (`url`, `folder_id`) | `POST /memes/import` |
 | `list_folders`, `list_tags`, `list_templates` | `GET /folders`, `/tags`, `/templates` |
 | `create_document` (`base_meme_id`, or `template_id` + `fill`, or `width`/`height`) | `POST /documents` |
 | `get_document`, `add_layer`, `update_layer` (merge patch), `delete_layer`, `move_layer`, `update_canvas`, `undo`, `redo` | the editor endpoints |
@@ -250,6 +302,3 @@ Uploading, trash, folders and tags management, and settings are REST only.
 
 This guide is also served as `/llms.txt`.
 
-## Coming with later milestones
-
-Sharing, import from links and export (M6).

@@ -11,15 +11,18 @@ pub mod error;
 pub mod folders;
 pub mod jobs;
 pub mod library;
+pub mod links;
 pub mod mcp;
 pub mod memes;
 pub mod ocr;
 mod patch;
 pub mod search;
 pub mod settings;
+pub mod shares;
 mod system;
 pub mod tags;
 pub mod templates;
+pub mod transfer;
 
 use axum::Router;
 use axum::http::{HeaderValue, header};
@@ -42,6 +45,8 @@ pub struct AppState {
     pub library: Arc<library::Library>,
     pub jobs: Arc<jobs::Jobs>,
     pub editor: Arc<editor::Editor>,
+    /// Fetches posts and pictures for import from a link (tests swap in a fake).
+    pub fetcher: Arc<dyn links::Fetcher>,
 }
 
 impl AppState {
@@ -66,6 +71,7 @@ impl AppState {
             library,
             jobs,
             editor,
+            fetcher: Arc::new(links::Http::new()?),
         };
         auth::init_password(&state).await?;
         Ok(state)
@@ -108,10 +114,12 @@ impl AppState {
         (name = "folders", description = "Folders (directories in the library)"),
         (name = "tags", description = "Tags"),
         (name = "trash", description = "Deleted memes"),
+        (name = "sharing", description = "Public, expiring links to a meme's image"),
         (name = "jobs", description = "Background work: OCR"),
         (name = "editor", description = "Layered documents: edit, render, save as memes"),
         (name = "templates", description = "Layered documents with slots to fill, for starting new memes"),
         (name = "settings", description = "Instance settings"),
+        (name = "transfer", description = "Export the whole library as a zip, and import one"),
         (name = "auth", description = "Password, sessions and API tokens"),
         (name = "system", description = "Health and instance info"),
     ),
@@ -153,6 +161,10 @@ fn api() -> OpenApiRouter<AppState> {
         .routes(routes!(memes::file))
         .routes(routes!(memes::thumb))
         .routes(routes!(memes::bulk))
+        .routes(routes!(links::import))
+        .routes(routes!(shares::create))
+        .routes(routes!(shares::list))
+        .routes(routes!(shares::revoke))
         .routes(routes!(memes::rescan))
         .routes(routes!(jobs::rerun))
         .routes(routes!(jobs::list))
@@ -190,16 +202,22 @@ fn api() -> OpenApiRouter<AppState> {
         .routes(routes!(settings::trash_list, settings::empty))
         .routes(routes!(settings::restore))
         .routes(routes!(settings::purge))
-        .routes(routes!(settings::get, settings::update));
+        .routes(routes!(settings::get, settings::update))
+        .routes(routes!(transfer::export));
     // Uploads get a bigger body limit than the 2 MB default for JSON.
     let uploads = OpenApiRouter::new()
         .routes(routes!(memes::upload))
         .routes(routes!(assets::upload))
         .layer(axum::extract::DefaultBodyLimit::max(200 * 1024 * 1024));
-    let v1 = v1.merge(uploads);
+    // An export can be much larger than an upload; it's streamed to disk, not memory.
+    let imports = OpenApiRouter::new()
+        .routes(routes!(transfer::import))
+        .layer(transfer::body_limit());
+    let v1 = v1.merge(uploads).merge(imports);
     OpenApiRouter::with_openapi(ApiDoc::openapi())
         .nest("/api/v1", v1)
         .routes(routes!(system::health))
+        .routes(routes!(shares::public))
 }
 
 /// The OpenAPI document, as committed in `docs/openapi.json`.
@@ -234,6 +252,11 @@ pub fn app(state: AppState) -> Router {
         "/api/openapi.json",
         get(move || async move { ([(header::CONTENT_TYPE, HeaderValue::from_static("application/json"))], spec.to_string()) }),
     )
+    // Sharing to the installed app is handled by its service worker; this only answers when
+    // the worker isn't running yet.
+    .route("/share-target", axum::routing::post(|| async {
+        axum::response::Redirect::to("/?shared=error%3AOpen%20memeity%20once%2C%20then%20share%20again.")
+    }))
     .route("/llms.txt", get(|| async { ([(header::CONTENT_TYPE, "text/markdown; charset=utf-8")], AGENTS_GUIDE) }))
     .route("/api/docs", get(|| async { Html(format!(
         r#"<!doctype html><html><head><title>memeity API</title><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><script id="api-reference" data-url="/api/openapi.json"></script><script src="{SCALAR}"></script></body></html>"#

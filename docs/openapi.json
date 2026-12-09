@@ -1484,6 +1484,23 @@
         }
       }
     },
+    "/api/v1/export": {
+      "get": {
+        "tags": [
+          "transfer"
+        ],
+        "summary": "Download the whole library as a zip: every meme that isn't in the trash (as stored, in its\nfolder), its metadata and tags, editor documents, templates and assets. `POST /import`\non another instance reads it back.",
+        "operationId": "export_library",
+        "responses": {
+          "200": {
+            "description": "The export",
+            "content": {
+              "application/zip": {}
+            }
+          }
+        }
+      }
+    },
     "/api/v1/folders": {
       "get": {
         "tags": [
@@ -1674,6 +1691,45 @@
             }
           },
           "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/import": {
+      "post": {
+        "tags": [
+          "transfer"
+        ],
+        "summary": "Import an export (`GET /export`) from this or another instance, merging it into the\nlibrary. Runs to completion before answering: allow about a second per hundred memes.",
+        "operationId": "import_library",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportReport"
+                }
+              }
+            }
+          },
+          "400": {
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2021,6 +2077,69 @@
         }
       }
     },
+    "/api/v1/memes/import": {
+      "post": {
+        "tags": [
+          "memes"
+        ],
+        "summary": "Save every picture in a post on X, Reddit, Bluesky or Imgur, at full size, named after the\npost (the source URL is kept). Pictures are reported one by one like uploads. Videos and\nGIFs can't be saved. Reddit refuses many servers; then this fails with 502.",
+        "operationId": "import_link",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportLink"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UploadResult"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a link memeity can read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The post has no pictures (or only video)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The site couldn't be reached or refused",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/memes/{id}": {
       "get": {
         "tags": [
@@ -2292,6 +2411,65 @@
         }
       }
     },
+    "/api/v1/memes/{id}/share": {
+      "post": {
+        "tags": [
+          "sharing"
+        ],
+        "summary": "Create a public link to the meme's image. Anyone with the link can see the image until it\nexpires or is revoked; nothing else about the library is exposed.",
+        "operationId": "share_meme",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Optional",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewShare"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Share"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/memes/{id}/thumb": {
       "get": {
         "tags": [
@@ -2424,6 +2602,82 @@
             }
           },
           "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/shares": {
+      "get": {
+        "tags": [
+          "sharing"
+        ],
+        "summary": "Share links, newest first.",
+        "operationId": "list_shares",
+        "parameters": [
+          {
+            "name": "meme_id",
+            "in": "query",
+            "description": "Only this meme's links.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "expired",
+            "in": "query",
+            "description": "Include links that have expired (default false).",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Share"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/shares/{token}": {
+      "delete": {
+        "tags": [
+          "sharing"
+        ],
+        "summary": "Revoke a link: it stops working at once.",
+        "operationId": "revoke_share",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Revoked"
+          },
+          "404": {
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2964,6 +3218,58 @@
           },
           "500": {
             "description": "Database unavailable"
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
+    "/s/{token}": {
+      "get": {
+        "tags": [
+          "sharing"
+        ],
+        "summary": "The shared image. Public: no login needed.",
+        "operationId": "get_shared",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The image",
+            "content": {
+              "image/png": {},
+              "image/jpeg": {},
+              "image/webp": {}
+            }
+          },
+          "404": {
+            "description": "No such link, revoked, or the meme is in the trash",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "The link has expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -3859,6 +4165,102 @@
         ],
         "description": "Where an image layer's pixels come from."
       },
+      "ImportForm": {
+        "type": "object",
+        "description": "Multipart form for `POST /import`.",
+        "required": [
+          "file"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "description": "A zip made by `GET /export`."
+          }
+        }
+      },
+      "ImportLink": {
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "folder_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Folder for the new memes (default: the top level)."
+          },
+          "url": {
+            "type": "string",
+            "description": "A post on X, Reddit or Bluesky, or an Imgur image."
+          }
+        },
+        "example": {
+          "url": "https://bsky.app/profile/someone.bsky.social/post/3k2a4b5c6d7e8"
+        }
+      },
+      "ImportReport": {
+        "type": "object",
+        "description": "What an import did.",
+        "required": [
+          "memes_created",
+          "memes_existing",
+          "folders_created",
+          "tags_created",
+          "assets",
+          "templates",
+          "documents",
+          "errors"
+        ],
+        "properties": {
+          "assets": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "documents": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Items that couldn't be imported, and why. The rest was imported."
+          },
+          "folders_created": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "memes_created": {
+            "type": "integer",
+            "format": "int64",
+            "description": "New memes.",
+            "minimum": 0
+          },
+          "memes_existing": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Images the library already had: kept as they were, plus the export's tags.",
+            "minimum": 0
+          },
+          "tags_created": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "templates": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
       "Info": {
         "type": "object",
         "required": [
@@ -4429,6 +4831,22 @@
           }
         }
       },
+      "NewShare": {
+        "type": "object",
+        "properties": {
+          "expires_in": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Seconds until the link stops working: 60 to 31536000 (a year). Default 604800 (7 days)."
+          }
+        },
+        "example": {
+          "expires_in": 86400
+        }
+      },
       "NewTag": {
         "type": "object",
         "required": [
@@ -4890,6 +5308,43 @@
           "stroke_width": {
             "type": "number",
             "format": "double"
+          }
+        }
+      },
+      "Share": {
+        "type": "object",
+        "required": [
+          "token",
+          "meme_id",
+          "url",
+          "created_at",
+          "expires_at",
+          "expired"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "expired": {
+            "type": "boolean"
+          },
+          "expires_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "meme_id": {
+            "type": "string",
+            "example": "m_8c1b2a3d4e5f6071"
+          },
+          "token": {
+            "type": "string",
+            "example": "q2-7wXb9LmPz0aRtY4kVfA"
+          },
+          "url": {
+            "type": "string",
+            "description": "The public link: absolute when `MEMEITY_PUBLIC_URL` is set, else a path.",
+            "example": "https://memes.example.com/s/q2-7wXb9LmPz0aRtY4kVfA"
           }
         }
       },
@@ -5390,6 +5845,10 @@
       "description": "Deleted memes"
     },
     {
+      "name": "sharing",
+      "description": "Public, expiring links to a meme's image"
+    },
+    {
       "name": "jobs",
       "description": "Background work: OCR"
     },
@@ -5404,6 +5863,10 @@
     {
       "name": "settings",
       "description": "Instance settings"
+    },
+    {
+      "name": "transfer",
+      "description": "Export the whole library as a zip, and import one"
     },
     {
       "name": "auth",

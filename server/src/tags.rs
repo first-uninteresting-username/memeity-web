@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 /// Default colors, picked in turn for new tags (M3 tonal palette, tone 40).
-const PALETTE: [&str; 8] = [
+pub(crate) const PALETTE: [&str; 8] = [
     "#6750a4", "#b3261e", "#386a20", "#006a6a", "#7d5260", "#8c4a00", "#00639b", "#6b5778",
 ];
 
@@ -45,7 +45,7 @@ async fn one(state: &AppState, id: &str) -> ApiResult<Tag> {
 }
 
 /// A tag name: no whitespace (it must work as `#name` in searches), no leading `#`.
-fn clean_name(name: &str) -> ApiResult<String> {
+pub(crate) fn clean_name(name: &str) -> ApiResult<String> {
     let name = name.trim().trim_start_matches('#').to_string();
     if name.is_empty() || name.chars().count() > 50 || name.chars().any(char::is_whitespace) {
         return Err(ApiError::bad_request(
@@ -55,7 +55,7 @@ fn clean_name(name: &str) -> ApiResult<String> {
     Ok(name)
 }
 
-fn clean_color(color: &str) -> ApiResult<String> {
+pub(crate) fn clean_color(color: &str) -> ApiResult<String> {
     let c = color.trim().to_ascii_lowercase();
     if c.len() == 7 && c.starts_with('#') && c[1..].chars().all(|ch| ch.is_ascii_hexdigit()) {
         Ok(c)

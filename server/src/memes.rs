@@ -140,7 +140,7 @@ pub async fn load(state: &AppState, rows: Vec<MemeRow>) -> ApiResult<Vec<Meme>> 
         .collect())
 }
 
-async fn load_one(state: &AppState, id: &str) -> ApiResult<Meme> {
+pub(crate) async fn load_one(state: &AppState, id: &str) -> ApiResult<Meme> {
     let row = state.library.meme(id).await?;
     Ok(load(state, vec![row]).await?.remove(0))
 }
@@ -224,7 +224,7 @@ pub async fn upload(
         let title = crate::library::names::split(&file_name).0.to_string();
         let res = state
             .library
-            .import(bytes.to_vec(), &title, folder_id.as_deref(), None)
+            .import(bytes.to_vec(), &title, folder_id.as_deref(), None, None)
             .await;
         results.push(match res {
             Ok(Imported::Created(id)) => UploadResult {

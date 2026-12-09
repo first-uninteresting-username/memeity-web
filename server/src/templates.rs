@@ -226,6 +226,14 @@ async fn store_update(
     get_row(state, id).await
 }
 
+/// Stores a template from an import: content is normalized but not otherwise changed (its
+/// image ids were already mapped to this instance's). Returns the new id.
+pub(crate) async fn import(state: &AppState, name: &str, mut content: Content) -> ApiResult<String> {
+    let name = clean_name(name)?;
+    state.editor.normalize(&mut content)?;
+    Ok(insert(state, &name, &content).await?.id)
+}
+
 /// The name of a template that uses the asset, if any.
 pub async fn using_asset(state: &AppState, asset_id: &str) -> ApiResult<Option<String>> {
     let needle = serde_json::to_string(&ImageSource::Asset {

@@ -35,8 +35,8 @@ stay cheap at that size. Simple beats clever.
 | Search | Title + tags + OCR text + notes in an SQLite FTS5 **trigram** index: every word or "phrase" must match as a substring (tolerates OCR gluing words, allows partial words); `#tag` filters; words under 3 characters fall back to `LIKE`. Result order: relevance (bm25), newest, oldest, most copied, or title; default order is a setting. |
 | OCR | English only. Runs on the server, once per image. Manual corrections win over re-OCR. |
 | Trash | Deleted memes go to trash; restore or purge; auto-purge after N days (configurable, default 30). |
-| Share links | Public read-only link per meme. Every link has an expiry chosen at creation (default 7 days) and can also be revoked early. Expired links return 410. Copying is the primary action, sharing is secondary. |
-| Import from link | X, Reddit, Bluesky, Imgur post URL → every image saved at full size, named after the post. |
+| Share links | Public read-only link per meme. Every link has an expiry chosen at creation (`expires_in` seconds, 1 minute to 1 year, default 7 days) and can also be revoked early. Expired links return 410 for 30 days, then are deleted. Revoked links, and memes in the trash, return 404. Copying is the primary action, sharing is secondary. |
+| Import from link | X, Reddit, Bluesky, Imgur post URL → every image saved at full size, named after the post, `source_url` kept. Fetches only those sites' APIs and image hosts over HTTPS (redirects too). Imgur albums aren't supported (they need an API key). Reddit refuses many servers: that's a clear 502. GIFs and videos are refused (§2 Out). |
 | Editor | Layers: image, text, shape (rect/ellipse/line/arrow), drawing (with an eraser that only touches drawings), **raw SVG**. Move/resize/rotate, undo/redo every step, crop, rotate, canvas resize (e.g. add a caption bar). |
 | Templates | User-defined layered documents with placeholder slots, used to start new memes (§6). |
 | Export/import | Whole library as one zip (images + JSON metadata + editor documents + templates), importable into another instance. |
@@ -159,6 +159,7 @@ GET/POST/PATCH/DELETE /tags        name, color
 # sharing
 POST   /memes/{id}/share {expires_in}  GET /shares  DELETE /shares/{token}
 GET    /s/{token}                  public image (no auth)
+POST   /share-target               PWA share target (handled by the service worker)
 
 # editor
 POST   /documents                  {base_meme_id} | {template_id, fill?} | {width,height}
@@ -183,9 +184,9 @@ POST   /documents/{id}/save-as-template   {name?, template_id?} → new template
 POST/GET /assets                   images used as stickers or in templates
 GET    /fonts/{name}               the bundled font, for @font-face in previews
 GET    /settings  PATCH /settings  default sort, trash retention, …
-GET    /export  (zip)   POST /import (zip)
+GET    /export  (zip)   POST /import (zip, merges; up to 8 GiB, streamed to disk)
 GET    /jobs  GET /jobs/{id}       OCR / import / rescan progress
-GET    /health  GET /info
+GET    /health  GET /info  GET /llms.txt (docs/agents.md)
 
 # MCP
 POST   /mcp                        Streamable HTTP; same auth as REST
@@ -309,10 +310,17 @@ Each milestone is done when its features work through the API, have tests, appea
   _Status 2026-12-09: done. Also: assets (stickers) and `/fonts` for the preview._
 - **M5: templates + MCP.** _Status 2026-12-09: done. Templates: API, editor slot field, save
   as template, Templates page with a fill form. MCP: `/mcp` (rmcp 3.12, stateless, JSON
-  responses) with 18 tools that call the REST router in-process with the caller's
+  responses) with 19 tools (18 in M5, plus `share_meme` in M6) that call the REST router in-process with the caller's
   credentials, so they can't drift from REST; rmcp's loopback-only `Host` check is off
   because every request is authenticated. `/llms.txt` serves `docs/agents.md`._
-- **M6: sharing, import-from-link, export/import zip, PWA + share target.**
+- **M6: sharing, import-from-link, export/import zip, PWA + share target.** _Status
+  2026-12-09: done. Export zip: `memeity.json` plus `library/…` as on disk plus `assets/…`.
+  Trash, history, share links, tokens and settings are left out. Import merges (folders by
+  path, tags by name, existing images keep their details) and doesn't re-run OCR. PWA:
+  manifest, icons, and a service worker that only handles the share target (no caching).
+  Link imports use reqwest with rustls and ring (no cmake). **Deploying:** Orchard's
+  ingress protection must let `/s/`, `/mcp`, `/api/` (memeity's own auth), the manifest
+  and the service worker through, or share links and agents can't reach the app._
 
 ## 9. Open follow-ups
 
