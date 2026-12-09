@@ -1,8 +1,17 @@
 <script lang="ts">
 	import { api, errorText } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
-	import Icon from '#lib/components/Icon.svelte';
+	import { icons } from '#lib/icons.js';
 	import { lib, type Meme } from '#lib/library.svelte.js';
+	import {
+		Button,
+		Chip,
+		Dialog,
+		Icon,
+		SelectOutlined,
+		TextFieldOutlined,
+		TextFieldOutlinedMultiline
+	} from 'm3-svelte';
 	import { onMount } from 'svelte';
 
 	type Patch = components['schemas']['MemePatch'];
@@ -42,9 +51,16 @@
 		return () => clearInterval(t);
 	});
 
+	// Re-reading hand-corrected text replaces it, so ask first.
+	let confirmOcr = $state(false);
+
 	async function readAgain() {
 		const force = meme.ocr_state === 'manual';
-		if (force && !confirm('Replace your corrected text with freshly recognized text?')) return;
+		if (force && !confirmOcr) {
+			confirmOcr = true;
+			return;
+		}
+		confirmOcr = false;
 		const { error } = await api.POST('/api/v1/memes/{id}/ocr', {
 			params: { path: { id: meme.id }, query: { force } }
 		});
@@ -53,12 +69,12 @@
 		lib.watchJobs();
 	}
 
-	const ocrNote: Record<string, string> = {
+	const ocrNote: Record<string, string> = $derived({
 		pending: 'Reading the text in the image…',
-		done: 'Found automatically. Fix mistakes here.',
+		done: meme.ocr_text ? 'Found automatically. Fix mistakes here.' : 'No text found. Type it in if there is some.',
 		failed: 'Couldn’t read the text in this image.',
 		manual: 'Corrected by you; never overwritten.'
-	};
+	});
 
 	async function save(patch: Patch) {
 		const { data, error } = await api.PATCH('/api/v1/memes/{id}', {
@@ -101,6 +117,11 @@
 		ondelete();
 	}
 
+	const folderOptions = $derived([
+		{ text: 'Library (top level)', value: '' },
+		...lib.folders.map((f) => ({ text: f.path, value: f.id }))
+	]);
+
 	const kb = (n: number) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.round(n / 1024)} KB`);
 	const date = (s: number) => new Date(s * 1000).toLocaleDateString();
 </script>
@@ -113,23 +134,22 @@
 		<div class="side">
 			<div class="row">
 				<h2 id="meme-title" class="visually-hidden">{meme.title}</h2>
-				<button class="btn btn-filled" onclick={() => lib.copy(meme)}><Icon name="copy" size={18} />Copy</button>
-				<a class="btn btn-text" href={meme.file_url} download={meme.file_name}>Download</a>
+				<Button variant="filled" iconType="left" onclick={() => lib.copy(meme)}><Icon icon={icons.copy} />Copy</Button>
+				<Button variant="text" iconType="left" href={meme.file_url} download={meme.file_name}><Icon icon={icons.download} />Download</Button>
 				<span class="spacer"></span>
-				<button
-					class="icon-btn"
-					class:selected={meme.favorite}
+				<Button
+					variant={meme.favorite ? 'tonal' : 'text'}
+					iconType="full"
 					aria-label={meme.favorite ? 'Remove from favorites' : 'Add to favorites'}
 					aria-pressed={meme.favorite}
-					onclick={() => save({ favorite: !meme.favorite })}><Icon name={meme.favorite ? 'star' : 'starOutline'} /></button
+					onclick={() => save({ favorite: !meme.favorite })}><Icon icon={meme.favorite ? icons.star : icons.starOutline} /></Button
 				>
-				<button class="icon-btn" aria-label="Close" onclick={() => dialog.close()}><Icon name="close" /></button>
+				<Button variant="text" iconType="full" aria-label="Close" onclick={() => dialog.close()}><Icon icon={icons.close} /></Button>
 			</div>
 
 			<div class="field">
-				<label for="m-title">Title</label>
-				<input
-					id="m-title"
+				<TextFieldOutlined
+					label="Title"
 					bind:value={title}
 					onblur={() => saveText('title', title, meme.title)}
 					onkeydown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
@@ -137,74 +157,73 @@
 				<span class="supporting">File: {meme.folder_path ? `${meme.folder_path}/` : ''}{meme.file_name}</span>
 			</div>
 
-			<div class="field">
-				<label for="m-folder">Folder</label>
-				<select
-					id="m-folder"
-					class="select tall"
-					value={meme.folder_id ?? ''}
-					onchange={(e) => save({ folder_id: (e.target as HTMLSelectElement).value || null })}
-				>
-					<option value="">Library (top level)</option>
-					{#each lib.folders as f (f.id)}<option value={f.id}>{f.path}</option>{/each}
-				</select>
-			</div>
+			<SelectOutlined
+				label="Folder"
+				width="100%"
+				options={folderOptions}
+				value={meme.folder_id ?? ''}
+				onchange={(e) => save({ folder_id: (e.target as HTMLSelectElement).value || null })}
+			/>
 
 			<div class="field">
-				<span class="label">Tags</span>
+				<span class="supporting">Tags</span>
 				<div class="chips">
 					{#each lib.tags as t (t.id)}
 						{@const on = meme.tags.some((x) => x.id === t.id)}
-						<button class="chip" class:selected={on} aria-pressed={on} onclick={() => toggleTag(t.id)}>
+						<Chip variant="general" selected={on} aria-pressed={on} icon={on ? icons.check : undefined} onclick={() => toggleTag(t.id)}>
 							<span class="dot" style:background={t.color}></span>{t.name}
-						</button>
+						</Chip>
 					{/each}
 				</div>
 				<form class="add-tag" onsubmit={addTag}>
-					<input aria-label="New tag" placeholder="New tag" bind:value={newTag} />
-					<button class="icon-btn" aria-label="Add tag" disabled={!newTag.trim()}><Icon name="add" /></button>
+					<div class="grow">
+						<TextFieldOutlined label="New tag" bind:value={newTag} />
+					</div>
+					<Button variant="tonal" iconType="full" aria-label="Add tag" disabled={!newTag.trim()}><Icon icon={icons.add} /></Button>
 				</form>
 			</div>
 
 			<div class="field">
-				<label for="m-ocr">Text in the image</label>
-				<textarea
-					id="m-ocr"
+				<TextFieldOutlinedMultiline
+					label="Text in the image"
 					bind:value={ocr}
-					placeholder={meme.ocr_state === 'pending' ? 'Reading…' : meme.ocr_state === 'done' ? 'No text found' : ''}
 					onblur={() => saveText('ocr_text', ocr, meme.ocr_text)}
-				></textarea>
+				/>
 				<div class="ocr-row">
 					<span class="supporting" class:error={meme.ocr_state === 'failed'}>{ocrNote[meme.ocr_state] ?? ''}</span>
 					{#if meme.ocr_state !== 'pending'}
-						<button class="btn btn-text small" onclick={readAgain}>
-							<Icon name="refresh" size={18} />{meme.ocr_state === 'failed' ? 'Try again' : 'Read again'}
-						</button>
+						<Button variant="text" size="xs" iconType="left" onclick={readAgain}>
+							<Icon icon={icons.refresh} />{meme.ocr_state === 'failed' ? 'Try again' : 'Read again'}
+						</Button>
 					{/if}
 				</div>
 			</div>
 
-			<div class="field">
-				<label for="m-notes">Notes</label>
-				<textarea id="m-notes" bind:value={notes} onblur={() => saveText('notes', notes, meme.notes)}></textarea>
-			</div>
+			<TextFieldOutlinedMultiline label="Notes" bind:value={notes} onblur={() => saveText('notes', notes, meme.notes)} />
 
-			<div class="field">
-				<label for="m-source">Source URL</label>
-				<input
-					id="m-source"
-					type="url"
-					bind:value={source}
-					onblur={() => source.trim() !== (meme.source_url ?? '') && save({ source_url: source.trim() || null })}
-				/>
-			</div>
+			<TextFieldOutlined
+				label="Source URL"
+				type="url"
+				bind:value={source}
+				onblur={() => source.trim() !== (meme.source_url ?? '') && save({ source_url: source.trim() || null })}
+			/>
 
 			<p class="meta body-medium">
 				{meme.width}×{meme.height} · {kb(meme.size)} · added {date(meme.created_at)} · copied {meme.times_copied}×
 			</p>
-			<button class="btn btn-text danger" onclick={trash}><Icon name="delete" size={18} />Move to trash</button>
+			<div class="danger">
+				<Button variant="text" iconType="left" onclick={trash}><Icon icon={icons.delete} />Move to trash</Button>
+			</div>
 		</div>
 	</div>
+
+	<Dialog headline="Replace your corrected text?" icon={icons.refresh} bind:open={confirmOcr}>
+		OCR will read the image again and overwrite the text you corrected.
+		{#snippet buttons()}
+			<Button variant="text" onclick={() => (confirmOcr = false)}>Cancel</Button>
+			<Button variant="text" onclick={readAgain}>Replace</Button>
+		{/snippet}
+	</Dialog>
 </dialog>
 
 <style>
@@ -213,12 +232,13 @@
 		max-height: calc(100dvh - 32px);
 		padding: 0;
 		border: 0;
-		border-radius: var(--md-sys-shape-corner-extra-large);
-		background: var(--md-sys-color-surface-container-low);
-		color: var(--md-sys-color-on-surface);
+		border-radius: var(--m3-shape-extra-large);
+		background: var(--m3c-surface-container-low);
+		--m3v-background: var(--m3c-surface-container-low);
+		color: var(--m3c-on-surface);
 	}
 	dialog::backdrop {
-		background: rgb(0 0 0 / 0.4);
+		background: --translucent(var(--m3c-scrim), 0.32);
 	}
 	@media (max-width: 599px) {
 		dialog {
@@ -247,7 +267,7 @@
 		margin: 0;
 		display: grid;
 		place-items: center;
-		background: var(--md-sys-color-surface-container-highest);
+		background: var(--m3c-surface-container-highest);
 		min-height: 200px;
 	}
 	figure img {
@@ -272,30 +292,42 @@
 	.spacer {
 		flex: 1;
 	}
-	.label {
-		font-size: 12px;
-		color: var(--md-sys-color-on-surface-variant);
-		padding-left: 16px;
+	.field {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
 	}
-	.tall {
-		height: 56px;
+	.supporting {
+		padding-left: 16px;
+		color: var(--m3c-on-surface-variant);
+		@apply --m3-body-small;
+	}
+	.supporting.error {
+		color: var(--m3c-error);
+	}
+	.chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+	}
+	.dot {
+		display: inline-block;
+		width: 10px;
+		height: 10px;
+		margin-right: 6px;
+		border-radius: 50%;
 	}
 	.add-tag {
 		display: flex;
 		align-items: center;
-		gap: 4px;
+		gap: 8px;
 		margin-top: 4px;
 	}
-	.add-tag input {
+	.grow {
 		flex: 1;
-		height: 40px;
-		padding: 0 12px;
-		border: 1px solid var(--md-sys-color-outline-variant);
-		border-radius: var(--md-sys-shape-corner-small);
-		background: transparent;
-		color: inherit;
-		font: inherit;
-		font-size: 14px;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
 	}
 	.ocr-row {
 		display: flex;
@@ -304,19 +336,12 @@
 		gap: 8px;
 		min-height: 40px;
 	}
-	.ocr-row .error {
-		color: var(--md-sys-color-error);
-	}
-	.small {
-		height: 32px;
-		flex-shrink: 0;
-	}
 	.meta {
-		color: var(--md-sys-color-on-surface-variant);
+		color: var(--m3c-on-surface-variant);
 		margin: 0;
 	}
 	.danger {
 		align-self: flex-start;
-		color: var(--md-sys-color-error);
+		--m3c-primary: var(--m3c-error);
 	}
 </style>

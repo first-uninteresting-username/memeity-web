@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { api, errorText } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
-	import Icon from '#lib/components/Icon.svelte';
+	import TopBar from '#lib/components/TopBar.svelte';
 	import { lib } from '#lib/library.svelte.js';
+	import { Button, Dialog, Divider, ListItem, SelectOutlined, TextFieldOutlined } from 'm3-svelte';
 	import { onMount } from 'svelte';
 
 	type Settings = components['schemas']['Settings'];
@@ -13,6 +14,15 @@
 	let tokenName = $state('');
 	let created = $state<string | null>(null);
 	let rescanning = $state(false);
+	let revoking = $state<Token | null>(null);
+	let revokeOpen = $state(false);
+
+	const sorts = [
+		{ text: 'Newest first', value: 'newest' },
+		{ text: 'Oldest first', value: 'oldest' },
+		{ text: 'Most copied', value: 'most_copied' },
+		{ text: 'Title', value: 'title' }
+	];
 
 	onMount(async () => {
 		const [s, t] = await Promise.all([api.GET('/api/v1/settings'), api.GET('/api/v1/auth/tokens')]);
@@ -37,8 +47,10 @@
 		tokens = [data, ...tokens];
 	}
 
-	async function revoke(t: Token) {
-		if (!confirm(`Revoke “${t.name}”? Scripts using it stop working.`)) return;
+	async function revoke() {
+		const t = revoking;
+		revokeOpen = false;
+		if (!t) return;
 		const { error } = await api.DELETE('/api/v1/auth/tokens/{id}', { params: { path: { id: t.id } } });
 		if (error) return lib.toast(errorText(error));
 		tokens = tokens.filter((x) => x.id !== t.id);
@@ -56,38 +68,37 @@
 	const date = (s: number | null | undefined) => (s ? new Date(s * 1000).toLocaleDateString() : 'never');
 </script>
 
-<header class="top-bar">
-	<button class="icon-btn menu-btn" aria-label="Menu" onclick={() => (lib.drawerOpen = true)}><Icon name="menu" /></button>
-	<h1 class="title-large">Settings</h1>
-</header>
+<TopBar><h1 class="title-large">Settings</h1></TopBar>
 
 <main>
 	{#if settings}
 		<section>
 			<h2 class="title-medium">Library</h2>
-			<label class="setting">
-				<span>Default order</span>
-				<select class="select" value={settings.default_sort} onchange={(e) => update({ default_sort: (e.target as HTMLSelectElement).value as Settings['default_sort'] })}>
-					<option value="newest">Newest first</option>
-					<option value="oldest">Oldest first</option>
-					<option value="most_copied">Most copied</option>
-					<option value="title">Title</option>
-				</select>
-			</label>
-			<label class="setting">
-				<span>Keep deleted memes for (days)</span>
-				<input
-					class="select"
-					type="number"
-					min="1"
-					max="3650"
-					value={settings.trash_retention_days}
-					onchange={(e) => update({ trash_retention_days: Number((e.target as HTMLInputElement).value) })}
+			<div class="setting">
+				<span>Order of the library</span>
+				<SelectOutlined
+					label="Default order"
+					options={sorts}
+					value={settings.default_sort}
+					onchange={(e) => update({ default_sort: (e.target as HTMLSelectElement).value as Settings['default_sort'] })}
 				/>
-			</label>
+			</div>
+			<div class="setting">
+				<span>Keep deleted memes for</span>
+				<div class="days">
+					<TextFieldOutlined
+						label="Days"
+						type="number"
+						min="1"
+						max="3650"
+						value={String(settings.trash_retention_days)}
+						onchange={(e) => update({ trash_retention_days: Number((e.target as HTMLInputElement).value) })}
+					/>
+				</div>
+			</div>
 			<div class="setting">
 				<span>Check the library folder for changes made outside memeity</span>
-				<button class="btn btn-tonal" disabled={rescanning} onclick={rescan}>{rescanning ? 'Scanning…' : 'Rescan'}</button>
+				<Button variant="tonal" disabled={rescanning} onclick={rescan}>{rescanning ? 'Scanning…' : 'Rescan'}</Button>
 			</div>
 		</section>
 	{/if}
@@ -99,29 +110,40 @@
 			See the <a href="/api/docs">API docs</a>.
 		</p>
 		<form class="row" onsubmit={createToken}>
-			<input class="select grow" aria-label="Token name" placeholder="Name, e.g. laptop scripts" bind:value={tokenName} required />
-			<button class="btn btn-filled" disabled={!tokenName.trim()}>Create</button>
+			<div class="grow">
+				<TextFieldOutlined label="Token name, e.g. laptop scripts" bind:value={tokenName} required />
+			</div>
+			<Button variant="filled" disabled={!tokenName.trim()}>Create</Button>
 		</form>
 		{#if created}
 			<div class="created" role="status">
 				<p class="body-medium">Copy this token now. It won’t be shown again.</p>
 				<code>{created}</code>
-				<button class="btn btn-text" onclick={() => navigator.clipboard.writeText(created ?? '').then(() => lib.toast('Copied'))}>Copy token</button>
+				<div>
+					<Button variant="text" onclick={() => navigator.clipboard.writeText(created ?? '').then(() => lib.toast('Copied'))}>Copy token</Button>
+				</div>
 			</div>
 		{/if}
 		<ul>
 			{#each tokens as t (t.id)}
-				<li>
-					<div class="grow">
-						<div class="title-medium">{t.name}</div>
-						<div class="body-medium muted">Created {date(t.created_at)} · last used {date(t.last_used_at)}</div>
-					</div>
-					<button class="btn btn-text" onclick={() => revoke(t)}>Revoke</button>
-				</li>
+				<ListItem headline={t.name} supporting="Created {date(t.created_at)} · last used {date(t.last_used_at)}">
+					{#snippet trailing()}
+						<Button variant="text" onclick={() => ((revoking = t), (revokeOpen = true))}>Revoke</Button>
+					{/snippet}
+				</ListItem>
+				<Divider />
 			{/each}
 		</ul>
 	</section>
 </main>
+
+<Dialog headline="Revoke “{revoking?.name}”?" bind:open={revokeOpen}>
+	Scripts using this token stop working.
+	{#snippet buttons()}
+		<Button variant="text" onclick={() => (revokeOpen = false)}>Cancel</Button>
+		<Button variant="text" onclick={revoke}>Revoke</Button>
+	{/snippet}
+</Dialog>
 
 <style>
 	main {
@@ -139,37 +161,44 @@
 	h2 {
 		margin: 0;
 	}
-	.muted {
-		color: var(--md-sys-color-on-surface-variant);
-		margin: 0;
-	}
 	.setting {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
 		gap: 16px;
 		min-height: 56px;
-		font-size: 14px;
+		@apply --m3-body-medium;
 	}
-	.setting input {
-		width: 96px;
+	.days {
+		width: 120px;
+		display: flex;
+		flex-direction: column;
+	}
+	.days > :global(.m3-container) {
+		min-width: 0;
 	}
 	.row {
 		display: flex;
+		align-items: center;
 		gap: 8px;
 	}
 	.grow {
 		flex: 1;
 		min-width: 0;
+		display: flex;
+		flex-direction: column;
 	}
 	.created {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
 		padding: 12px 16px;
-		border-radius: var(--md-sys-shape-corner-medium);
-		background: var(--md-sys-color-primary-container);
-		color: var(--md-sys-color-on-primary-container);
+		border-radius: var(--m3-shape-medium);
+		background: var(--m3c-primary-container);
+		color: var(--m3c-on-primary-container);
 	}
 	.created p {
-		margin: 0 0 8px;
+		margin: 0;
 	}
 	code {
 		word-break: break-all;
@@ -178,15 +207,5 @@
 		list-style: none;
 		margin: 0;
 		padding: 0;
-	}
-	li {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		min-height: 64px;
-		border-bottom: 1px solid var(--md-sys-color-outline-variant);
-	}
-	a {
-		color: var(--md-sys-color-primary);
 	}
 </style>
