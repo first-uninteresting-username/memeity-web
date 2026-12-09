@@ -13,9 +13,9 @@ RUN npm run build
 # --- models: OCR models, checked against scripts/models.sha256 ------------------------
 FROM scratch AS models
 ARG OCR_MODELS=https://github.com/GreatV/oar-ocr/releases/download/v0.7.0
-ADD --checksum=sha256:d73e0058b7a8086bbd57f3d10b8bcd4ff95363f67e06e2762b5e814fe9c9410e $OCR_MODELS/pp-ocrv6_small_det.onnx /models/
-ADD --checksum=sha256:5435fd747c9e0efe15a96d0b378d5bd157e9492ed8fd80edf08f30d02fa24634 $OCR_MODELS/pp-ocrv6_small_rec.onnx /models/
-ADD --checksum=sha256:b5f2bfe2bdd9448429e3e82b51c789775d9b42f2403d082b00662eb77e401c5d $OCR_MODELS/ppocrv6_dict.txt /models/
+ADD --chmod=644 --checksum=sha256:d73e0058b7a8086bbd57f3d10b8bcd4ff95363f67e06e2762b5e814fe9c9410e $OCR_MODELS/pp-ocrv6_small_det.onnx /models/
+ADD --chmod=644 --checksum=sha256:5435fd747c9e0efe15a96d0b378d5bd157e9492ed8fd80edf08f30d02fa24634 $OCR_MODELS/pp-ocrv6_small_rec.onnx /models/
+ADD --chmod=644 --checksum=sha256:b5f2bfe2bdd9448429e3e82b51c789775d9b42f2403d082b00662eb77e401c5d $OCR_MODELS/ppocrv6_dict.txt /models/
 
 # --- server: the Rust binary ---------------------------------------------------------
 FROM rust:1.99-slim-trixie AS server
