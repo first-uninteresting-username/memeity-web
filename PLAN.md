@@ -176,7 +176,8 @@ POST   /documents/{id}/save        → new meme file (or update the meme this do
 POST   /render                     stateless: document JSON → image
 
 # templates
-GET/POST/PATCH/DELETE /templates   POST /documents/{id}/save-as-template
+GET/POST /templates   GET/PATCH/DELETE /templates/{id}   GET /templates/{id}/thumb?w=
+POST   /documents/{id}/save-as-template   {name?, template_id?} → new template, or over one
 
 # assets & system
 POST/GET /assets                   images used as stickers or in templates
@@ -218,8 +219,9 @@ previews that same SVG (with the font from `/fonts`), so the preview matches the
     { "id": "l5", "type": "svg", "markup": "<svg viewBox='0 0 100 100'>…</svg>", …common }
   ]
 }
-// common: name, visible, locked, opacity, transform { x, y, width, height, rotation }
-// image source: { meme } | { asset }   (template slots arrive with M5)
+// common: name, visible, locked, opacity, transform { x, y, width, height, rotation },
+//         slot (template slot name; image and text layers only)
+// image source: { meme } | { asset } | null (null only for an empty image slot)
 ```
 
 - **Every layer is a box.** `transform` places it; the content is drawn in the box's own
@@ -244,10 +246,22 @@ previews that same SVG (with the font from `/fonts`), so the preview matches the
   2. on demand (`/render`, previews of saved edits, thumbnails).
   Templates are **never rasterized** for storage. They are documents and only render
   thumbnails for the picker.
-- **Templates** are documents with named **slots**: image layers with `source: {slot}` and text
-  layers marked `slot: "top"`. `POST /documents {template_id, fill: {top: "…", image: m_…}}`
-  creates a filled document in one call, so an agent can make a meme from a template in one
-  request. Templates are user-defined: build a document, then "save as template".
+- **Templates** are documents with named **slots**: image and text layers with a `slot` name
+  (`[A-Za-z0-9_-]`, unique per document). `POST /documents {template_id, fill: {top: "…",
+  image: "m_…"}}` creates a filled document in one call, so an agent can make a meme from a
+  template in one request: a text slot gets the string; an image slot gets a meme/asset id
+  (or a source object), fitted into the slot's box with its aspect ratio kept (no cropping).
+  Unknown slot names are a `400` that lists the real ones. Filled layers keep their `slot`, so
+  a filled document can be saved as a template again. Templates are user-defined: build a
+  document, then "save as template" (new, or over the template it came from), or
+  `POST /templates` with content.
+- **Templates are self-contained**: when one is stored, image slots are emptied (`source:
+  null`, drawn as a grey placeholder) and pictures from the library are copied into assets, so
+  trashing a meme can't break a template. An asset a template uses can't be deleted (`409`).
+  Templates have no revision history; a document remembers its `template_id`.
+- **Empty image slots**: a document may still have them (fill later in the editor; setting the
+  source of an empty slot fits the picture into its box). Saving such a document as a meme is
+  refused (`409`, naming the slots) unless the layer is hidden or deleted.
 - **Raw SVG layer**: rebuilt from an element/attribute whitelist on write (no scripts, styles,
   event handlers, `foreignObject`, animation, DTDs or external references; images only as
   `data:` URIs or this instance's meme/asset URLs), and IDs are prefixed per layer at compile
@@ -293,7 +307,8 @@ Each milestone is done when its features work through the API, have tests, appea
 - **M4: editor.** Document model, every layer type, canvas ops, history, compile+render, save.
   Web editor with a layer panel and touch-friendly handles. `docs/agents.md` editing guide.
   _Status 2026-12-09: done. Also: assets (stickers) and `/fonts` for the preview._
-- **M5: templates + MCP.**
+- **M5: templates + MCP.** _Status 2026-12-09: templates done (API, editor slot field, save
+  as template, Templates page with a fill form). MCP next._
 - **M6: sharing, import-from-link, export/import zip, PWA + share target.**
 
 ## 9. Open follow-ups

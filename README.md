@@ -7,7 +7,7 @@ filename, text in the image (OCR) or what they show, tag them, and edit them wit
 layer-based editor (including raw SVG layers). Everything runs on the server behind a
 documented API, so you can build your own frontend or let agents use it.
 
-Status: M4 (library, search, OCR, layer editor). See [PLAN.md](PLAN.md).
+Status: M5 in progress (library, search, OCR, layer editor, templates; MCP next). See [PLAN.md](PLAN.md).
 
 ## Run
 

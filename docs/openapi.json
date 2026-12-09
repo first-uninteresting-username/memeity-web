@@ -87,7 +87,7 @@
         "tags": [
           "editor"
         ],
-        "summary": "Delete an asset. Documents that use it show nothing in its place.",
+        "summary": "Delete an asset. Documents that use it show nothing in its place. An asset a template\nuses can't be deleted (409); change or delete the template first.",
         "operationId": "delete_asset",
         "parameters": [
           {
@@ -104,6 +104,16 @@
             "description": "Deleted"
           },
           "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A template uses it",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -441,6 +451,28 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/CreateDocument"
+              },
+              "examples": {
+                "empty canvas": {
+                  "value": {
+                    "height": 1080,
+                    "width": 1080
+                  }
+                },
+                "from a meme": {
+                  "value": {
+                    "base_meme_id": "m_8c1b2a3d4e5f6071"
+                  }
+                },
+                "from a template": {
+                  "value": {
+                    "fill": {
+                      "image": "m_8c1b2a3d4e5f6071",
+                      "top": "when the tests pass"
+                    },
+                    "template_id": "tpl_0a1b2c3d4e5f6a7b"
+                  }
+                }
               }
             }
           },
@@ -457,6 +489,16 @@
             }
           },
           "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such meme or template",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1274,6 +1316,76 @@
             }
           },
           "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/documents/{id}/save-as-template": {
+      "post": {
+        "tags": [
+          "templates"
+        ],
+        "summary": "Store the document as a template: layers with a `slot` become the places to fill. Image\nslots are emptied and library pictures become assets. The document remembers the\ntemplate (`template_id`).",
+        "operationId": "save_document_as_template",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Optional",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveAsTemplate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "`template_id` was updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Template"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "A new template",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Template"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2490,6 +2602,242 @@
         }
       }
     },
+    "/api/v1/templates": {
+      "get": {
+        "tags": [
+          "templates"
+        ],
+        "summary": "All templates, by name.",
+        "operationId": "list_templates",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TemplateSummary"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "templates"
+        ],
+        "summary": "Create a template. Image slots are stored empty; pictures from the library are copied\ninto assets so the template doesn't depend on them.",
+        "operationId": "create_template",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewTemplate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Template"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/templates/{id}": {
+      "get": {
+        "tags": [
+          "templates"
+        ],
+        "summary": "Get a template with its layers.",
+        "operationId": "get_template",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Template"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "templates"
+        ],
+        "summary": "Delete a template. Documents started from it stay; its assets stay too.",
+        "operationId": "delete_template",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "templates"
+        ],
+        "summary": "Rename a template or replace its canvas or layers.",
+        "operationId": "update_template",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemplatePatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Template"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/templates/{id}/thumb": {
+      "get": {
+        "tags": [
+          "templates"
+        ],
+        "summary": "A preview of the template (WebP). Empty image slots show as grey placeholders.",
+        "operationId": "get_template_thumb",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "w",
+            "in": "query",
+            "description": "Maximum width in pixels; rounded up to 160, 320 or 640 (default 320). Templates\nnarrower than that render at their own size.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The preview",
+            "content": {
+              "image/webp": {}
+            }
+          },
+          "304": {
+            "description": "Not modified (If-None-Match)"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/trash": {
       "get": {
         "tags": [
@@ -3016,7 +3364,7 @@
       },
       "CreateDocument": {
         "type": "object",
-        "description": "How to start a document: from a meme, from an empty canvas, or from full content.",
+        "description": "How to start a document: from a meme, from a template, from an empty canvas, or from\nfull content.",
         "properties": {
           "background": {
             "type": [
@@ -3032,6 +3380,20 @@
             ],
             "description": "Start from this meme: the canvas gets its size and it becomes the bottom layer."
           },
+          "fill": {
+            "type": "object",
+            "description": "With `template_id`: slot name → content. A text slot takes a string; an image slot\ntakes a meme id or `{\"meme\": id}` / `{\"asset\": id}`, fitted into the slot's box\n(aspect ratio kept). Slots left out keep the template's text or stay empty.",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FillValue"
+            },
+            "propertyNames": {
+              "type": "string"
+            },
+            "example": {
+              "image": "m_8c1b2a3d4e5f6071",
+              "top": "when the tests pass"
+            }
+          },
           "height": {
             "type": [
               "integer",
@@ -3046,6 +3408,13 @@
               "$ref": "#/components/schemas/Layer"
             },
             "description": "Layers to start with (on top of the base meme, if any)."
+          },
+          "template_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Start from this template: a copy of its canvas and layers, with `fill` applied."
           },
           "title": {
             "type": "string"
@@ -3167,6 +3536,13 @@
             "description": "The compiled SVG (what the editor previews).",
             "example": "/api/v1/documents/d_5e6f7a8b9c0d1e2f/svg"
           },
+          "template_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The template it was started from or last saved as."
+          },
           "title": {
             "type": "string"
           },
@@ -3241,6 +3617,12 @@
           "revision": {
             "type": "integer",
             "format": "int64"
+          },
+          "template_id": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "title": {
             "type": "string"
@@ -3329,6 +3711,17 @@
         "enum": [
           "png"
         ]
+      },
+      "FillValue": {
+        "oneOf": [
+          {
+            "type": "string"
+          },
+          {
+            "$ref": "#/components/schemas/ImageSource"
+          }
+        ],
+        "description": "What goes into a slot: text for a text slot; for an image slot a meme or asset id, or\nan image source object."
       },
       "Folder": {
         "type": "object",
@@ -3421,12 +3814,17 @@
       },
       "ImageLayer": {
         "type": "object",
-        "required": [
-          "source"
-        ],
         "properties": {
           "source": {
-            "$ref": "#/components/schemas/ImageSource"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ImageSource",
+                "description": "`null` only for an empty template slot (drawn as a placeholder)."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -3623,6 +4021,14 @@
                 "format": "double",
                 "description": "0 to 1."
               },
+              "slot": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Template slot name (image and text layers only): `fill` in `POST /documents` replaces\na text slot's text or an image slot's picture. Letters, digits, `-` and `_`.",
+                "example": "top"
+              },
               "transform": {
                 "oneOf": [
                   {
@@ -3664,7 +4070,7 @@
             "allOf": [
               {
                 "$ref": "#/components/schemas/ImageLayer",
-                "description": "A bitmap: a meme from the library or an uploaded asset, stretched to the box."
+                "description": "A bitmap: a meme from the library or an uploaded asset, stretched to the box. An image\nslot without a source is an empty placeholder."
               },
               {
                 "type": "object",
@@ -3681,7 +4087,7 @@
                 }
               }
             ],
-            "description": "A bitmap: a meme from the library or an uploaded asset, stretched to the box."
+            "description": "A bitmap: a meme from the library or an uploaded asset, stretched to the box. An image\nslot without a source is an empty placeholder."
           },
           {
             "allOf": [
@@ -4043,6 +4449,64 @@
           }
         }
       },
+      "NewTemplate": {
+        "type": "object",
+        "description": "A new template from content. Usually easier: build a document, then\n`POST /documents/{id}/save-as-template`.",
+        "required": [
+          "name",
+          "canvas"
+        ],
+        "properties": {
+          "canvas": {
+            "$ref": "#/components/schemas/Canvas"
+          },
+          "layers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Layer"
+            }
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "example": {
+          "canvas": {
+            "background": "#000000",
+            "height": 1080,
+            "width": 1080
+          },
+          "layers": [
+            {
+              "slot": "image",
+              "transform": {
+                "height": 1080,
+                "width": 1080,
+                "x": 0,
+                "y": 0
+              },
+              "type": "image"
+            },
+            {
+              "slot": "top",
+              "text": "TOP TEXT",
+              "type": "text"
+            },
+            {
+              "slot": "bottom",
+              "text": "BOTTOM TEXT",
+              "transform": {
+                "height": 0,
+                "width": 972,
+                "x": 54,
+                "y": 900
+              },
+              "type": "text"
+            }
+          ],
+          "name": "Top and bottom text"
+        }
+      },
       "PasswordRequest": {
         "type": "object",
         "required": [
@@ -4192,6 +4656,25 @@
               "$ref": "#/components/schemas/Revision"
             },
             "description": "Oldest first. Revisions after `current` can be redone."
+          }
+        }
+      },
+      "SaveAsTemplate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Name of a new template. Default: the document's title."
+          },
+          "template_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Replace this template's canvas and layers instead of making a new one (its name\nchanges only if `name` is given)."
           }
         }
       },
@@ -4410,6 +4893,45 @@
           }
         }
       },
+      "Slot": {
+        "type": "object",
+        "description": "A place to fill when starting a document from the template.",
+        "required": [
+          "name",
+          "type",
+          "layer_id"
+        ],
+        "properties": {
+          "layer_id": {
+            "type": "string",
+            "description": "The layer that holds it.",
+            "example": "l_3f2a1b0c"
+          },
+          "name": {
+            "type": "string",
+            "description": "The key to use in `fill`.",
+            "example": "top"
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Text slots: the template's text, kept when `fill` leaves the slot out.",
+            "example": "TOP TEXT"
+          },
+          "type": {
+            "$ref": "#/components/schemas/SlotKind"
+          }
+        }
+      },
+      "SlotKind": {
+        "type": "string",
+        "enum": [
+          "text",
+          "image"
+        ]
+      },
       "Sort": {
         "type": "string",
         "enum": [
@@ -4533,6 +5055,120 @@
           "name": {
             "type": "string",
             "example": "reaction"
+          }
+        }
+      },
+      "Template": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/TemplateSummary"
+          },
+          {
+            "type": "object",
+            "required": [
+              "canvas",
+              "layers"
+            ],
+            "properties": {
+              "canvas": {
+                "$ref": "#/components/schemas/Canvas"
+              },
+              "layers": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Layer"
+                }
+              }
+            }
+          }
+        ],
+        "description": "A template: a canvas and layers like a document, some of them slots."
+      },
+      "TemplatePatch": {
+        "type": "object",
+        "description": "Fields to change; `canvas` and `layers` each replace the stored ones.",
+        "properties": {
+          "canvas": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Canvas"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "layers": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/Layer"
+            }
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "example": {
+          "name": "Drake approves"
+        }
+      },
+      "TemplateSummary": {
+        "type": "object",
+        "description": "A template without its layers.",
+        "required": [
+          "id",
+          "name",
+          "slots",
+          "width",
+          "height",
+          "created_at",
+          "updated_at",
+          "thumb_url"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "height": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "id": {
+            "type": "string",
+            "example": "tpl_0a1b2c3d4e5f6a7b"
+          },
+          "name": {
+            "type": "string",
+            "example": "Top and bottom text"
+          },
+          "slots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Slot"
+            }
+          },
+          "thumb_url": {
+            "type": "string",
+            "description": "A rendered preview, `?w=160|320|640` (WebP). Empty image slots show as placeholders.",
+            "example": "/api/v1/templates/tpl_0a1b2c3d4e5f6a7b/thumb"
+          },
+          "updated_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "width": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Size of the result (after canvas rotation).",
+            "minimum": 0
           }
         }
       },
@@ -4760,6 +5396,10 @@
     {
       "name": "editor",
       "description": "Layered documents: edit, render, save as memes"
+    },
+    {
+      "name": "templates",
+      "description": "Layered documents with slots to fill, for starting new memes"
     },
     {
       "name": "settings",

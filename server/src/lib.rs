@@ -18,6 +18,7 @@ pub mod search;
 pub mod settings;
 mod system;
 pub mod tags;
+pub mod templates;
 
 use axum::Router;
 use axum::http::{HeaderValue, header};
@@ -106,6 +107,7 @@ impl AppState {
         (name = "trash", description = "Deleted memes"),
         (name = "jobs", description = "Background work: OCR"),
         (name = "editor", description = "Layered documents: edit, render, save as memes"),
+        (name = "templates", description = "Layered documents with slots to fill, for starting new memes"),
         (name = "settings", description = "Instance settings"),
         (name = "auth", description = "Password, sessions and API tokens"),
         (name = "system", description = "Health and instance info"),
@@ -170,6 +172,10 @@ fn api() -> OpenApiRouter<AppState> {
         .routes(routes!(documents::render_document))
         .routes(routes!(documents::render_stateless))
         .routes(routes!(documents::save))
+        .routes(routes!(templates::save_as_template))
+        .routes(routes!(templates::list, templates::create))
+        .routes(routes!(templates::get, templates::update, templates::delete))
+        .routes(routes!(templates::thumb))
         .routes(routes!(documents::font))
         .routes(routes!(assets::list))
         .routes(routes!(assets::file))

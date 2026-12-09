@@ -41,6 +41,8 @@ pub struct Document {
     pub base_meme_id: Option<String>,
     /// The meme that saving produced (saving again updates it).
     pub meme_id: Option<String>,
+    /// The template it was started from or last saved as.
+    pub template_id: Option<String>,
     pub canvas: Canvas,
     pub layers: Vec<Layer>,
     pub created_at: i64,
@@ -68,6 +70,7 @@ async fn to_document(state: &AppState, row: DocRow) -> ApiResult<Document> {
         revision: row.revision,
         base_meme_id: row.base_meme_id,
         meme_id: row.meme_id,
+        template_id: row.template_id,
         created_at: row.created_at,
         updated_at: row.updated_at,
     })
@@ -108,7 +111,7 @@ fn if_match(headers: &HeaderMap) -> ApiResult<Option<i64>> {
 // Image layers: check sources and size new ones to their image
 
 /// Natural size of an image source.
-async fn source_size(state: &AppState, src: &ImageSource) -> ApiResult<(f64, f64)> {
+pub(crate) async fn source_size(state: &AppState, src: &ImageSource) -> ApiResult<(f64, f64)> {
     match src {
         ImageSource::Meme { meme } => {
             let m = state
@@ -129,21 +132,35 @@ async fn source_size(state: &AppState, src: &ImageSource) -> ApiResult<(f64, f64
     }
 }
 
+/// The largest box with the image's aspect ratio that fits in `outer`, centered in it.
+pub(crate) fn fit(outer: &Transform, w: f64, h: f64) -> Transform {
+    if !(w > 0.0 && h > 0.0) {
+        return outer.clone();
+    }
+    let k = (outer.width / w).min(outer.height / h);
+    Transform {
+        x: outer.x + (outer.width - w * k) / 2.0,
+        y: outer.y + (outer.height - h * k) / 2.0,
+        width: w * k,
+        height: h * k,
+        rotation: outer.rotation,
+    }
+}
+
 /// Checks image sources exist; a new image without a box is fitted into the canvas.
-async fn prepare(state: &AppState, content: &mut Content) -> ApiResult<()> {
-    let (cw, ch) = (content.canvas.width as f64, content.canvas.height as f64);
+pub(crate) async fn prepare(state: &AppState, content: &mut Content) -> ApiResult<()> {
+    let canvas = Transform {
+        x: 0.0,
+        y: 0.0,
+        width: content.canvas.width as f64,
+        height: content.canvas.height as f64,
+        rotation: 0.0,
+    };
     for layer in &mut content.layers {
-        if let LayerKind::Image(img) = &layer.kind {
-            let (w, h) = source_size(state, &img.source).await?;
-            if layer.transform.is_none() && w > 0.0 && h > 0.0 {
-                let k = (cw / w).min(ch / h);
-                layer.transform = Some(Transform {
-                    x: (cw - w * k) / 2.0,
-                    y: (ch - h * k) / 2.0,
-                    width: w * k,
-                    height: h * k,
-                    rotation: 0.0,
-                });
+        if let LayerKind::Image(ImageLayer { source: Some(src) }) = &layer.kind {
+            let (w, h) = source_size(state, src).await?;
+            if layer.transform.is_none() {
+                layer.transform = Some(fit(&canvas, w, h));
             }
         }
     }
@@ -153,12 +170,21 @@ async fn prepare(state: &AppState, content: &mut Content) -> ApiResult<()> {
 // ---------------------------------------------------------------------------------------
 // Create, list, get, replace, delete
 
-/// How to start a document: from a meme, from an empty canvas, or from full content.
+/// How to start a document: from a meme, from a template, from an empty canvas, or from
+/// full content.
 #[derive(Deserialize, ToSchema, Default)]
 #[schema(example = json!({ "base_meme_id": "m_8c1b2a3d4e5f6071" }))]
 pub struct CreateDocument {
     /// Start from this meme: the canvas gets its size and it becomes the bottom layer.
     base_meme_id: Option<String>,
+    /// Start from this template: a copy of its canvas and layers, with `fill` applied.
+    template_id: Option<String>,
+    /// With `template_id`: slot name → content. A text slot takes a string; an image slot
+    /// takes a meme id or `{"meme": id}` / `{"asset": id}`, fitted into the slot's box
+    /// (aspect ratio kept). Slots left out keep the template's text or stay empty.
+    #[serde(default)]
+    #[schema(example = json!({ "top": "when the tests pass", "image": "m_8c1b2a3d4e5f6071" }))]
+    fill: HashMap<String, crate::templates::FillValue>,
     /// Empty canvas size (default 1080×1080 without a base meme).
     width: Option<u32>,
     height: Option<u32>,
@@ -172,13 +198,44 @@ pub struct CreateDocument {
 }
 
 /// Create a document.
-#[utoipa::path(post, operation_id = "create_document", path = "/documents", tag = "editor", request_body = CreateDocument,
-    responses((status = 201, body = Document), (status = 400, body = Problem, content_type = PROBLEM)))]
+#[utoipa::path(post, operation_id = "create_document", path = "/documents", tag = "editor",
+    request_body(content = CreateDocument, examples(
+        ("from a meme" = (value = json!({ "base_meme_id": "m_8c1b2a3d4e5f6071" }))),
+        ("from a template" = (value = json!({ "template_id": "tpl_0a1b2c3d4e5f6a7b", "fill": { "top": "when the tests pass", "image": "m_8c1b2a3d4e5f6071" } }))),
+        ("empty canvas" = (value = json!({ "width": 1080, "height": 1080 }))),
+    )),
+    responses((status = 201, body = Document), (status = 400, body = Problem, content_type = PROBLEM),
+        (status = 404, body = Problem, content_type = PROBLEM, description = "No such meme or template")))]
 pub async fn create(
     State(state): State<AppState>,
     _: Authed,
     Json(req): Json<CreateDocument>,
 ) -> ApiResult<Response> {
+    if let Some(template_id) = &req.template_id {
+        if req.base_meme_id.is_some()
+            || req.width.is_some()
+            || req.height.is_some()
+            || req.background.is_some()
+        {
+            return Err(ApiError::bad_request(
+                "With template_id, the template sets the canvas: leave out base_meme_id, width, height and background.",
+            ));
+        }
+        let (name, mut content) = crate::templates::instantiate(&state, template_id, &req.fill).await?;
+        let title = Some(req.title.trim().to_string())
+            .filter(|t| !t.is_empty())
+            .unwrap_or(name);
+        content.layers.extend(req.layers);
+        prepare(&state, &mut content).await?;
+        let row = state
+            .editor
+            .create(&title, None, Some(template_id), content)
+            .await?;
+        return respond(&state, row, StatusCode::CREATED).await;
+    }
+    if !req.fill.is_empty() {
+        return Err(ApiError::bad_request("fill needs a template_id."));
+    }
     let mut layers = Vec::new();
     let mut title = req.title.trim().to_string();
     let canvas = match &req.base_meme_id {
@@ -200,8 +257,9 @@ pub async fn create(
                     height: m.height as f64,
                     rotation: 0.0,
                 }),
+                slot: None,
                 kind: LayerKind::Image(ImageLayer {
-                    source: ImageSource::Meme { meme: m.id.clone() },
+                    source: Some(ImageSource::Meme { meme: m.id.clone() }),
                 }),
             });
             Canvas {
@@ -223,7 +281,7 @@ pub async fn create(
     prepare(&state, &mut content).await?;
     let row = state
         .editor
-        .create(&title, req.base_meme_id.as_deref(), content)
+        .create(&title, req.base_meme_id.as_deref(), None, content)
         .await?;
     respond(&state, row, StatusCode::CREATED).await
 }
@@ -246,6 +304,7 @@ pub struct DocumentSummary {
     pub revision: i64,
     pub base_meme_id: Option<String>,
     pub meme_id: Option<String>,
+    pub template_id: Option<String>,
     pub created_at: i64,
     pub updated_at: i64,
 }
@@ -268,7 +327,7 @@ pub async fn list(
     let limit = p.limit.unwrap_or(50).clamp(1, 200) as i64;
     let offset = cursor::decode(p.cursor.as_deref())?;
     let rows: Vec<DocumentSummary> = sqlx::query_as(
-        "SELECT id, title, revision, base_meme_id, meme_id, created_at, updated_at FROM documents
+        "SELECT id, title, revision, base_meme_id, meme_id, template_id, created_at, updated_at FROM documents
          WHERE ?1 IS NULL OR base_meme_id = ?1 OR meme_id = ?1
          ORDER BY updated_at DESC, id LIMIT ?2 OFFSET ?3",
     )
@@ -470,10 +529,11 @@ pub async fn update_layer(
         ));
     }
     // Image sources must exist; check before taking the document lock.
-    if let Some(src) = patch.get("source") {
+    let mut new_size = None;
+    if let Some(src) = patch.get("source").filter(|v| !v.is_null()) {
         let src: ImageSource =
             serde_json::from_value(src.clone()).map_err(|e| ApiError::bad_request(format!("source: {e}")))?;
-        source_size(&state, &src).await?;
+        new_size = Some(source_size(&state, &src).await?);
     }
     let row = state
         .editor
@@ -483,6 +543,7 @@ pub async fn update_layer(
                 .iter_mut()
                 .find(|l| l.id == layer_id)
                 .ok_or_else(|| ApiError::not_found("No such layer."))?;
+            let was_empty = matches!(layer.kind, LayerKind::Image(ImageLayer { source: None }));
             let mut value = serde_json::to_value(&*layer).map_err(anyhow::Error::from)?;
             let kind = value["type"].clone();
             merge(&mut value, &patch);
@@ -493,6 +554,13 @@ pub async fn update_layer(
             }
             value["id"] = Value::String(layer.id.clone());
             *layer = serde_json::from_value(value).map_err(|e| ApiError::bad_request(e.to_string()))?;
+            // A picture put into an empty slot keeps its aspect ratio inside the slot's box.
+            if was_empty
+                && patch.get("transform").is_none()
+                && let Some((w, h)) = new_size
+            {
+                layer.transform = Some(fit(&layer.transform(), w, h));
+            }
             Ok(())
         })
         .await?;
@@ -898,7 +966,21 @@ pub async fn save(
 ) -> ApiResult<Json<Saved>> {
     let req = body.map(|Json(b)| b).unwrap_or_default();
     let doc = state.editor.get(&id).await?;
-    let bytes = render_content(&state, &doc.content()?, Format::Webp, 1.0).await?;
+    let content = doc.content()?;
+    let empty: Vec<&str> = content
+        .layers
+        .iter()
+        .filter(|l| l.visible && matches!(l.kind, LayerKind::Image(ImageLayer { source: None })))
+        .map(|l| l.slot.as_deref().unwrap_or(&l.id))
+        .collect();
+    if !empty.is_empty() {
+        return Err(ApiError::conflict(format!(
+            "Fill the empty image slot{} {} first (set the layer's source), or hide or delete it.",
+            if empty.len() == 1 { "" } else { "s" },
+            empty.join(", ")
+        )));
+    }
+    let bytes = render_content(&state, &content, Format::Webp, 1.0).await?;
 
     if !req.as_new
         && let Some(meme_id) = &doc.meme_id

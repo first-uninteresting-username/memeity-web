@@ -11,6 +11,7 @@ pub const MAX_LAYERS: usize = 200;
 pub const MAX_TEXT: usize = 2000;
 pub const MAX_SVG: usize = 256 * 1024;
 pub const MAX_POINTS: usize = 50_000;
+pub const MAX_SLOT: usize = 40;
 
 /// What the editor draws on.
 #[derive(Serialize, Deserialize, ToSchema, Clone, Debug, PartialEq)]
@@ -67,6 +68,11 @@ pub struct Layer {
     /// Defaults depend on the kind (e.g. a new image fills the canvas).
     #[serde(default)]
     pub transform: Option<Transform>,
+    /// Template slot name (image and text layers only): `fill` in `POST /documents` replaces
+    /// a text slot's text or an image slot's picture. Letters, digits, `-` and `_`.
+    #[serde(default)]
+    #[schema(example = "top")]
+    pub slot: Option<String>,
     #[serde(flatten)]
     pub kind: LayerKind,
 }
@@ -81,7 +87,8 @@ fn one() -> f64 {
 #[derive(Serialize, Deserialize, ToSchema, Clone, Debug, PartialEq)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum LayerKind {
-    /// A bitmap: a meme from the library or an uploaded asset, stretched to the box.
+    /// A bitmap: a meme from the library or an uploaded asset, stretched to the box. An image
+    /// slot without a source is an empty placeholder.
     Image(ImageLayer),
     /// A caption. Lines wrap to the box width; the server sets the box height.
     Text(TextLayer),
@@ -97,7 +104,9 @@ pub enum LayerKind {
 
 #[derive(Serialize, Deserialize, ToSchema, Clone, Debug, PartialEq)]
 pub struct ImageLayer {
-    pub source: ImageSource,
+    /// `null` only for an empty template slot (drawn as a placeholder).
+    #[serde(default)]
+    pub source: Option<ImageSource>,
 }
 
 /// Where an image layer's pixels come from.

@@ -153,7 +153,7 @@ curl -u :PASSWORD -X POST $B/documents/d_…/save
 
 **Layers** (`POST /documents/{id}/layers`, `?index=` to insert below the top). Every layer is a
 box, `transform: {x, y, width, height, rotation}` in canvas pixels; content is drawn inside it
-and rotates around its center. Common fields: `name`, `visible`, `locked`, `opacity` (0–1).
+and rotates around its center. Common fields: `name`, `visible`, `locked`, `opacity` (0–1), `slot` (templates, below).
 
 | `type` | Fields | Notes |
 |---|---|---|
@@ -184,6 +184,45 @@ without storing a document. `POST …/save` takes optional `title`, `folder_id` 
 `as_new: true` (another meme instead of updating the one this document saved before). Memes
 made in the editor have `document_id`: open that document to keep editing.
 
+## Start from a template
+
+A template is a document with **slots**: image and text layers with a `slot` name. Filling it
+makes a new document in one call.
+
+```sh
+B=https://memes.example.com/api/v1
+# 1. Pick a template and read its slots.
+curl -u :PASSWORD $B/templates
+# → [{"id": "tpl_…", "name": "Top and bottom", "width": 1080, "height": 1080,
+#     "slots": [{"name": "image", "type": "image", "layer_id": "l_…", "text": null},
+#               {"name": "top", "type": "text", "layer_id": "l_…", "text": "TOP TEXT"}],
+#     "thumb_url": "/api/v1/templates/tpl_…/thumb"}]
+
+# 2. Fill it: text slots take a string, image slots a meme id (or an asset id, or
+#    {"meme": id} / {"asset": id}). Slots you leave out keep the template's text or stay empty.
+curl -u :PASSWORD -X POST $B/documents -H 'content-type: application/json' \
+  -d '{"template_id": "tpl_…", "fill": {"top": "when the tests pass", "image": "m_…"}}'
+# → a normal document (see "Edit a meme"): look at it, adjust, then save it.
+curl -u :PASSWORD -X POST $B/documents/d_…/save
+```
+
+- A picture is fitted into its slot's box with its aspect ratio kept (centered, not cropped).
+- A misspelled slot is a `400` that lists the template's slots.
+- An empty image slot renders as a grey placeholder. Saving the document is refused (`409`)
+  until you fill it: `PATCH …/layers/{layer_id} {"source": {"meme": "m_…"}}` (fitted into the
+  slot's box the same way), or hide or delete the layer.
+- `GET /templates/{id}/thumb?w=160|320|640` is a WebP preview.
+
+**Make a template**: build a document, mark layers as slots with
+`PATCH …/layers/{layer_id} {"slot": "top"}` (image and text layers; letters, digits, `-`, `_`;
+unique), then `POST /documents/{id}/save-as-template {"name": "…"}`. Add `"template_id"` to
+replace that template's layers instead (`200`; new templates get `201`). Or send content
+directly: `POST /templates {"name", "canvas", "layers"}`. When a template is stored, image
+slots are emptied and pictures from the library are copied into assets, so the template
+doesn't break if the meme is deleted. Manage them with `GET`/`PATCH`/`DELETE
+/templates/{id}` (`PATCH` takes `name`, `canvas`, `layers`). An asset used by a template can't be
+deleted (`409`).
+
 ## Coming with later milestones
 
-Templates and the MCP endpoint (M5); sharing, import from links and export (M6).
+The MCP endpoint (M5); sharing, import from links and export (M6).
