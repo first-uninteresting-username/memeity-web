@@ -59,6 +59,7 @@ pub async fn instance_with_ocr(password: Option<&str>, ocr: ocr::Loader) -> Inst
         public_url: None,
         port: 0,
         models_dir: dir.path().join("models"),
+        fonts_dir: std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets/fonts"),
         ocr_threads: 1,
     };
     let state = AppState::with_ocr(config, ocr).await.unwrap();

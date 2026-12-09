@@ -69,6 +69,8 @@ pub struct Meme {
     pub file_url: String,
     #[schema(example = "/api/v1/memes/m_8c1b2a3d4e5f6071/thumb")]
     pub thumb_url: String,
+    /// The editor document this meme was saved from (open it to keep editing).
+    pub document_id: Option<String>,
 }
 
 /// Turns rows into API objects (folder paths and tags in two queries).
@@ -94,6 +96,17 @@ pub async fn load(state: &AppState, rows: Vec<MemeRow>) -> ApiResult<Vec<Meme>> 
             tags.entry(meme).or_default().push(TagRef { id, name, color });
         }
     }
+    let mut documents: HashMap<String, String> = HashMap::new();
+    if !rows.is_empty() {
+        let mut qb = QueryBuilder::<Sqlite>::new("SELECT meme_id, id FROM documents WHERE meme_id IN (");
+        let mut sep = qb.separated(", ");
+        for r in &rows {
+            sep.push_bind(r.id.clone());
+        }
+        qb.push(")");
+        let found: Vec<(String, String)> = qb.build_query_as().fetch_all(&state.db).await?;
+        documents.extend(found);
+    }
     Ok(rows
         .into_iter()
         .map(|r| Meme {
@@ -105,6 +118,7 @@ pub async fn load(state: &AppState, rows: Vec<MemeRow>) -> ApiResult<Vec<Meme>> 
             tags: tags.remove(&r.id).unwrap_or_default(),
             file_url: format!("/api/v1/memes/{}/file", r.id),
             thumb_url: format!("/api/v1/memes/{}/thumb", r.id),
+            document_id: documents.remove(&r.id),
             id: r.id,
             title: r.title,
             folder_id: r.folder_id,
