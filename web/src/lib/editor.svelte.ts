@@ -178,6 +178,24 @@ export class Editor {
 		lib.changed();
 		return data.meme;
 	}
+
+	/** Stores the document as a new template, or over `templateId`. */
+	async saveAsTemplate(name: string | undefined, templateId?: string) {
+		await this.#queue;
+		this.busy = true;
+		const { data, error } = await api.POST('/api/v1/documents/{id}/save-as-template', {
+			...this.path(),
+			body: { name, template_id: templateId }
+		});
+		this.busy = false;
+		if (error || !data) {
+			lib.toast(errorText(error));
+			return null;
+		}
+		if (this.doc) this.doc.template_id = data.id;
+		lib.toast(templateId ? `Updated the template “${data.name}”` : `Saved the template “${data.name}”`);
+		return data;
+	}
 }
 
 /** Opens the editor for a meme: its own document if it was made in the editor, else a new one. */

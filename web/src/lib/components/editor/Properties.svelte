@@ -5,6 +5,7 @@
 	import { icons } from '#lib/icons.js';
 	import { Button, Icon, SelectOutlined, Slider, TextFieldOutlined, TextFieldOutlinedMultiline } from 'm3-svelte';
 	import ColorField from './ColorField.svelte';
+	import ImagePicker from './ImagePicker.svelte';
 
 	let { ed }: { ed: Editor } = $props();
 
@@ -16,6 +17,8 @@
 	let text = $state('');
 	let markup = $state('');
 	let name = $state('');
+	let slot = $state('');
+	let picking = $state(false);
 	let shownFor = '';
 	$effect(() => {
 		if (!l || l.id === shownFor) return;
@@ -23,7 +26,16 @@
 		text = l.text ?? '';
 		markup = l.markup ?? '';
 		name = l.name ?? '';
+		slot = l.slot ?? '';
 	});
+
+	async function setSlot() {
+		const value = slot.trim() || null;
+		if (value === (l.slot ?? null)) return;
+		await patch({ slot: value });
+		// Shows what the server kept (it refuses invalid names).
+		slot = (ed.layer as { slot?: string | null } | undefined)?.slot ?? '';
+	}
 
 	const patch = (p: Record<string, unknown>) => ed.patchLayer(l.id, p);
 	const num = (e: Event) => Number((e.target as HTMLInputElement).value);
@@ -122,7 +134,19 @@
 			</div>
 			<p class="body-small muted">Scripts, event handlers and outside links are removed.</p>
 		{:else if l.type === 'image'}
-			<Button variant="text" iconType="left" onclick={fitToCanvas}><Icon icon={icons.newImage} />Fit to canvas</Button>
+			{#if l.source}
+				<Button variant="text" iconType="left" onclick={fitToCanvas}><Icon icon={icons.newImage} />Fit to canvas</Button>
+			{:else}
+				<p class="body-medium muted">An empty slot. Choose a picture to fill it.</p>
+				<div><Button variant="tonal" iconType="left" onclick={() => (picking = true)}><Icon icon={icons.image} />Choose picture</Button></div>
+			{/if}
+		{/if}
+
+		{#if l.type === 'text' || l.type === 'image'}
+			<TextFieldOutlined label="Template slot" bind:value={slot} onchange={setSlot} />
+			<p class="body-small muted slot-hint">
+				Name this layer to fill it in when the document is used as a template (letters, digits, - and _).
+			</p>
 		{/if}
 
 		<div class="row">
@@ -137,6 +161,7 @@
 			<Button variant="text" iconType="left" onclick={remove}><Icon icon={icons.delete} />Delete layer</Button>
 		</div>
 	</div>
+	<ImagePicker bind:open={picking} onpick={(source) => patch({ source })} />
 {:else}
 	<p class="body-medium muted hint">Select a layer on the canvas or in the list to change it.</p>
 {/if}
@@ -169,5 +194,8 @@
 	}
 	.hint {
 		padding: 8px 0;
+	}
+	.slot-hint {
+		margin-top: -8px;
 	}
 </style>

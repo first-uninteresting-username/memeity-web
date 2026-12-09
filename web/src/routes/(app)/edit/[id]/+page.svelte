@@ -10,7 +10,8 @@
 	import Stage from '#lib/components/editor/Stage.svelte';
 	import { Editor } from '#lib/editor.svelte.js';
 	import { icons } from '#lib/icons.js';
-	import { Button, Dialog, Icon, Slider, Tabs, TextFieldOutlinedMultiline } from 'm3-svelte';
+	import { api } from '#lib/api/client.js';
+	import { Button, Dialog, Icon, Slider, Tabs, TextFieldOutlined, TextFieldOutlinedMultiline } from 'm3-svelte';
 	import ColorField from '#lib/components/editor/ColorField.svelte';
 
 	let ed = $state<Editor | null>(null);
@@ -54,6 +55,29 @@
 		const meme = await ed!.save(asNew);
 		if (meme && asNew) ed!.doc!.meme_id ??= meme.id;
 	}
+
+	// Save as template: a new one, or over the template this document came from.
+	let templateOpen = $state(false);
+	let templateName = $state('');
+	let existing = $state<{ id: string; name: string } | null>(null);
+
+	async function openTemplate() {
+		existing = null;
+		templateName = ed!.doc!.title || 'Untitled template';
+		templateOpen = true;
+		const id = ed!.doc!.template_id;
+		if (id) {
+			const { data } = await api.GET('/api/v1/templates/{id}', { params: { path: { id } } });
+			if (data) existing = { id: data.id, name: data.name };
+		}
+	}
+
+	async function saveTemplate(over: boolean) {
+		const name = templateName.trim();
+		if (!name) return;
+		templateOpen = false;
+		await ed!.saveAsTemplate(name, over ? existing?.id : undefined);
+	}
 </script>
 
 {#if ed?.doc}
@@ -71,6 +95,9 @@
 		</Button>
 		<Button variant="text" iconType="full" href="{doc.render_url}?format=png" download="{doc.title || 'meme'}.png" aria-label="Download as PNG" title="Download as PNG">
 			<Icon icon={icons.download} />
+		</Button>
+		<Button variant="text" iconType="full" aria-label="Save as template" title="Save as template" disabled={ed.busy} onclick={openTemplate}>
+			<Icon icon={icons.template} />
 		</Button>
 		{#if doc.meme_id}
 			<Button variant="outlined" disabled={ed.busy} onclick={() => save(true)}>Save copy</Button>
@@ -161,6 +188,30 @@
 	</div>
 
 	<ImagePicker bind:open={picking} onpick={(source) => ed!.addLayer({ type: 'image', source })} />
+
+	<Dialog headline="Save as template" icon={icons.template} bind:open={templateOpen}>
+		<form
+			id="save-template"
+			class="template-form"
+			onsubmit={(e) => {
+				e.preventDefault();
+				saveTemplate(false);
+			}}
+		>
+			<TextFieldOutlined label="Name" bind:value={templateName} required />
+			<p class="body-small muted">
+				Layers with a slot name (in the layer’s settings) are filled in when the template is used. Image slots are saved
+				empty.
+			</p>
+		</form>
+		{#snippet buttons()}
+			<Button variant="text" onclick={() => (templateOpen = false)}>Cancel</Button>
+			{#if existing}
+				<Button variant="text" disabled={!templateName.trim()} onclick={() => saveTemplate(true)}>Update “{existing.name}”</Button>
+			{/if}
+			<Button form="save-template" disabled={!templateName.trim()}>{existing ? 'Save as new' : 'Save'}</Button>
+		{/snippet}
+	</Dialog>
 
 	<Dialog headline="Add SVG" icon={icons.code} bind:open={svgOpen}>
 		<form id="add-svg" class="svg-form" onsubmit={addSvg}>
@@ -273,6 +324,16 @@
 		--m3v-background: var(--m3c-surface-container-high);
 	}
 	.svg-form > :global(.m3-container) {
+		width: 100%;
+	}
+	.template-form {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		width: min(420px, 80vw);
+		--m3v-background: var(--m3c-surface-container-high);
+	}
+	.template-form > :global(.m3-container) {
 		width: 100%;
 	}
 	.svg-form :global(textarea) {

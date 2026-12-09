@@ -96,6 +96,9 @@
 			<button class="nav-item m3-layer" onclick={newMeme}>
 				<Icon icon={icons.newImage} /><span class="label">New meme</span>
 			</button>
+			<a class="nav-item m3-layer" class:active={page.url.pathname.startsWith('/templates')} href="/templates" onclick={nav}>
+				<Icon icon={icons.template} /><span class="label">Templates</span>
+			</a>
 
 			<div class="section">
 				<span class="title-small">Folders</span>
