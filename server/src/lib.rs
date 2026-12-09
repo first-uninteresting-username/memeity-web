@@ -252,6 +252,11 @@ pub fn app(state: AppState) -> Router {
         "/api/openapi.json",
         get(move || async move { ([(header::CONTENT_TYPE, HeaderValue::from_static("application/json"))], spec.to_string()) }),
     )
+    // Sharing to the installed app is handled by its service worker; this only answers when
+    // the worker isn't running yet.
+    .route("/share-target", axum::routing::post(|| async {
+        axum::response::Redirect::to("/?shared=error%3AOpen%20memeity%20once%2C%20then%20share%20again.")
+    }))
     .route("/llms.txt", get(|| async { ([(header::CONTENT_TYPE, "text/markdown; charset=utf-8")], AGENTS_GUIDE) }))
     .route("/api/docs", get(|| async { Html(format!(
         r#"<!doctype html><html><head><title>memeity API</title><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><script id="api-reference" data-url="/api/openapi.json"></script><script src="{SCALAR}"></script></body></html>"#

@@ -332,6 +332,14 @@ async fn health_docs_spa_and_unknown_api_paths() {
     assert_eq!(spec.body["openapi"], "3.1.0");
     let docs = call(&i.app, Method::GET, "/api/docs", None, None).await;
     assert!(docs.text.contains("/api/openapi.json"));
+    let share = call(&i.app, Method::POST, "/share-target", None, None).await;
+    assert_eq!(share.status, StatusCode::SEE_OTHER);
+    assert!(
+        share.headers[header::LOCATION]
+            .to_str()
+            .unwrap()
+            .starts_with("/?shared=error")
+    );
     let guide = call(&i.app, Method::GET, "/llms.txt", None, None).await;
     assert_eq!(guide.status, StatusCode::OK);
     assert!(guide.text.starts_with("# memeity for agents"));

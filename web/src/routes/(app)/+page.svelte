@@ -101,7 +101,29 @@
 		typing = setTimeout(() => goto(query({ q: search.trim() }), { replace: true, reset: false }), 250);
 	}
 
+	/** What the service worker did with something shared from another app (PWA share target). */
+	function sharedMessage(status: string) {
+		const [kind, ...rest] = status.split(':');
+		if (kind === 'done') {
+			const [added, existing, skipped] = rest.map(Number);
+			const parts = [];
+			if (added) parts.push(`${added} added`);
+			if (existing) parts.push(`${existing} already in the library`);
+			if (skipped) parts.push(`${skipped} skipped`);
+			return parts.join(', ') || 'Nothing added';
+		}
+		if (kind === 'login') return 'Log in, then share again.';
+		if (kind === 'nothing') return 'Nothing to add: share an image, or a link to a post.';
+		return rest.join(':') || 'Sharing to memeity failed.';
+	}
+
 	onMount(() => {
+		const shared = page.url.searchParams.get('shared');
+		if (shared) {
+			lib.toast(sharedMessage(shared));
+			goto(query({ shared: null }), { replaceState: true });
+			lib.changed();
+		}
 		const io = new IntersectionObserver((entries) => {
 			if (entries[0].isIntersecting && cursor) load(false);
 		}, { rootMargin: '600px' });
