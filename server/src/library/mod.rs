@@ -220,13 +220,16 @@ impl Library {
     // -----------------------------------------------------------------------------------
     // Memes
 
-    /// Adds an image to a folder. `title` defaults to the file name's stem.
+    /// Adds an image to a folder. `title` defaults to the file name's stem. `ocr` is text
+    /// already known for a new meme (`(text, state)`, from an export); without it the image is
+    /// queued for OCR.
     pub async fn import(
         &self,
         bytes: Vec<u8>,
         title: &str,
         folder_id: Option<&str>,
         source_url: Option<&str>,
+        ocr: Option<(&str, &str)>,
     ) -> ApiResult<Imported> {
         if bytes.len() > MAX_FILE_BYTES {
             return Err(ApiError::new(
@@ -274,11 +277,12 @@ impl Library {
             _ => {
                 let id = new_id("m");
                 sqlx::query(
-                    "INSERT INTO memes (id, hash, title, folder_id, file_name, mime, width, height, size, mtime, source_url, created_at, updated_at)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    "INSERT INTO memes (id, hash, title, folder_id, file_name, mime, width, height, size, mtime, source_url, ocr_text, ocr_state, created_at, updated_at)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 )
                 .bind(&id).bind(&hash).bind(title).bind(folder_id).bind(&name).bind(mime)
-                .bind(width as i64).bind(height as i64).bind(bytes.len() as i64).bind(mtime).bind(source_url).bind(t).bind(t)
+                .bind(width as i64).bind(height as i64).bind(bytes.len() as i64).bind(mtime).bind(source_url)
+                .bind(ocr.map_or("", |o| o.0)).bind(ocr.map_or("pending", |o| o.1)).bind(t).bind(t)
                 .execute(&self.db).await?;
                 id
             }

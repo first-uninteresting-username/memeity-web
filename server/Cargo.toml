@@ -31,7 +31,10 @@ thiserror = "2.0.21"
 # The MCP tools call the REST router in-process (`oneshot`).
 tower = { version = "0.5.3", features = ["util"] }
 time = "0.3.55"
+tokio-util = { version = "0.7.20", features = ["io"] }
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "signal", "net", "fs", "sync", "time"] }
+# Export/import (PLAN.md §2): images are stored, JSON deflated.
+zip = { version = "8.6.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 tower-http = { version = "0.7.1", features = ["fs", "trace", "set-header"] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }

@@ -107,6 +107,26 @@ use `POST /api/v1/trash/{id}/restore`, `DELETE /api/v1/trash/{id}` (gone for goo
 `DELETE /api/v1/trash` (empty it). Trashed memes are deleted for good after
 `trash_retention_days` (`GET/PATCH /api/v1/settings`, default 30).
 
+## Export and import
+
+```sh
+curl -u :PASSWORD -o memeity.zip https://memes.example.com/api/v1/export
+curl -u :PASSWORD -F file=@memeity.zip https://other.example.com/api/v1/import
+# → {"memes_created": 412, "memes_existing": 3, "folders_created": 9, "tags_created": 14,
+#    "assets": 5, "templates": 2, "documents": 30, "errors": []}
+```
+
+The export is one zip: `memeity.json` (metadata), `library/…` (every meme not in the trash,
+byte for byte, in its folders) and `assets/…`. It holds tags, text from images, notes,
+favorites, copy counts, editor documents (their current state, not their history) and
+templates. Share links, API tokens and settings aren't exported.
+
+Import merges: folders are matched by path and tags by name. An image the library already has
+keeps its own details and only gains the export's tags. Text that was already read isn't read
+again. Importing the same export twice adds no memes, but does add its documents and
+templates again. Items that can't be imported are listed in `errors`; the rest still
+imports. The request finishes when the import does.
+
 ## Changes made directly in the library folder
 
 Files added, moved, renamed or deleted in `library/` on the server are picked up within
@@ -268,4 +288,4 @@ This guide is also served as `/llms.txt`.
 
 ## Coming with later milestones
 
-Sharing, import from links and export (M6).
+Import from links (M6).

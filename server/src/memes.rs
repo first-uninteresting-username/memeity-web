@@ -224,7 +224,7 @@ pub async fn upload(
         let title = crate::library::names::split(&file_name).0.to_string();
         let res = state
             .library
-            .import(bytes.to_vec(), &title, folder_id.as_deref(), None)
+            .import(bytes.to_vec(), &title, folder_id.as_deref(), None, None)
             .await;
         results.push(match res {
             Ok(Imported::Created(id)) => UploadResult {

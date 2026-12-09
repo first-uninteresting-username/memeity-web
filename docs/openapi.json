@@ -1484,6 +1484,23 @@
         }
       }
     },
+    "/api/v1/export": {
+      "get": {
+        "tags": [
+          "transfer"
+        ],
+        "summary": "Download the whole library as a zip: every meme that isn't in the trash (as stored, in its\nfolder), its metadata and tags, editor documents, templates and assets. `POST /import`\non another instance reads it back.",
+        "operationId": "export_library",
+        "responses": {
+          "200": {
+            "description": "The export",
+            "content": {
+              "application/zip": {}
+            }
+          }
+        }
+      }
+    },
     "/api/v1/folders": {
       "get": {
         "tags": [
@@ -1674,6 +1691,45 @@
             }
           },
           "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/import": {
+      "post": {
+        "tags": [
+          "transfer"
+        ],
+        "summary": "Import an export (`GET /export`) from this or another instance, merging it into the\nlibrary. Runs to completion before answering: allow about a second per hundred memes.",
+        "operationId": "import_library",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportReport"
+                }
+              }
+            }
+          },
+          "400": {
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4046,6 +4102,80 @@
         ],
         "description": "Where an image layer's pixels come from."
       },
+      "ImportForm": {
+        "type": "object",
+        "description": "Multipart form for `POST /import`.",
+        "required": [
+          "file"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "description": "A zip made by `GET /export`."
+          }
+        }
+      },
+      "ImportReport": {
+        "type": "object",
+        "description": "What an import did.",
+        "required": [
+          "memes_created",
+          "memes_existing",
+          "folders_created",
+          "tags_created",
+          "assets",
+          "templates",
+          "documents",
+          "errors"
+        ],
+        "properties": {
+          "assets": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "documents": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Items that couldn't be imported, and why. The rest was imported."
+          },
+          "folders_created": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "memes_created": {
+            "type": "integer",
+            "format": "int64",
+            "description": "New memes.",
+            "minimum": 0
+          },
+          "memes_existing": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Images the library already had: kept as they were, plus the export's tags.",
+            "minimum": 0
+          },
+          "tags_created": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "templates": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
       "Info": {
         "type": "object",
         "required": [
@@ -5648,6 +5778,10 @@
     {
       "name": "settings",
       "description": "Instance settings"
+    },
+    {
+      "name": "transfer",
+      "description": "Export the whole library as a zip, and import one"
     },
     {
       "name": "auth",

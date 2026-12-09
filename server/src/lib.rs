@@ -21,6 +21,7 @@ pub mod shares;
 mod system;
 pub mod tags;
 pub mod templates;
+pub mod transfer;
 
 use axum::Router;
 use axum::http::{HeaderValue, header};
@@ -114,6 +115,7 @@ impl AppState {
         (name = "editor", description = "Layered documents: edit, render, save as memes"),
         (name = "templates", description = "Layered documents with slots to fill, for starting new memes"),
         (name = "settings", description = "Instance settings"),
+        (name = "transfer", description = "Export the whole library as a zip, and import one"),
         (name = "auth", description = "Password, sessions and API tokens"),
         (name = "system", description = "Health and instance info"),
     ),
@@ -195,13 +197,18 @@ fn api() -> OpenApiRouter<AppState> {
         .routes(routes!(settings::trash_list, settings::empty))
         .routes(routes!(settings::restore))
         .routes(routes!(settings::purge))
-        .routes(routes!(settings::get, settings::update));
+        .routes(routes!(settings::get, settings::update))
+        .routes(routes!(transfer::export));
     // Uploads get a bigger body limit than the 2 MB default for JSON.
     let uploads = OpenApiRouter::new()
         .routes(routes!(memes::upload))
         .routes(routes!(assets::upload))
         .layer(axum::extract::DefaultBodyLimit::max(200 * 1024 * 1024));
-    let v1 = v1.merge(uploads);
+    // An export can be much larger than an upload; it's streamed to disk, not memory.
+    let imports = OpenApiRouter::new()
+        .routes(routes!(transfer::import))
+        .layer(transfer::body_limit());
+    let v1 = v1.merge(uploads).merge(imports);
     OpenApiRouter::with_openapi(ApiDoc::openapi())
         .nest("/api/v1", v1)
         .routes(routes!(system::health))

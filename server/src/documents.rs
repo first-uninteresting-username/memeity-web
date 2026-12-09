@@ -1018,7 +1018,7 @@ pub async fn save(
     state.library.folder_path(folder.as_deref()).await?;
     let (meme_id, created) = match state
         .library
-        .import(bytes, &title, folder.as_deref(), None)
+        .import(bytes, &title, folder.as_deref(), None, None)
         .await?
     {
         Imported::Created(m) => (m, true),
