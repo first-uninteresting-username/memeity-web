@@ -2,9 +2,11 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { api, errorText } from '#lib/api/client.js';
-	import Icon from '#lib/components/Icon.svelte';
 	import MemeDialog from '#lib/components/MemeDialog.svelte';
+	import TopBar from '#lib/components/TopBar.svelte';
+	import { icons } from '#lib/icons.js';
 	import { lib, type Meme, type Sort } from '#lib/library.svelte.js';
+	import { Button, FAB, Icon, SelectOutlined } from 'm3-svelte';
 	import { onMount, untrack } from 'svelte';
 
 	// Filters live in the URL, so back/forward and reloads keep them.
@@ -164,6 +166,20 @@
 		lib.changed();
 	}
 
+	const sortOptions = $derived([
+		{ text: q ? 'Best match' : 'Default order', value: '' },
+		{ text: 'Newest', value: 'newest' },
+		{ text: 'Oldest', value: 'oldest' },
+		{ text: 'Most copied', value: 'most_copied' },
+		{ text: 'Title', value: 'title' }
+	]);
+	const moveOptions = $derived([
+		{ text: 'Move to…', value: '' },
+		{ text: 'Library (top level)', value: 'root' },
+		...lib.folders.map((f) => ({ text: f.path, value: f.id }))
+	]);
+	const tagOptions = $derived([{ text: 'Add tag…', value: '' }, ...lib.tags.map((t) => ({ text: t.name, value: t.id }))]);
+
 	function onBulkMove(e: Event) {
 		const v = (e.target as HTMLSelectElement).value;
 		(e.target as HTMLSelectElement).value = '';
@@ -179,25 +195,24 @@
 
 <svelte:window ondragover={onDragOver} ondragleave={(e) => !e.relatedTarget && (dragging = false)} ondrop={onDrop} />
 
-<header class="top-bar">
-	<button class="icon-btn menu-btn" aria-label="Menu" onclick={() => (lib.drawerOpen = true)}><Icon name="menu" /></button>
+<TopBar>
 	<label class="search">
-		<Icon name="search" />
+		<Icon icon={icons.search} />
 		<span class="visually-hidden">Search memes</span>
 		<input type="search" placeholder="Search text, titles, #tags" bind:value={search} oninput={onSearch} />
 	</label>
-	<button
-		class="icon-btn"
-		class:selected={selecting}
+	<Button
+		variant={selecting ? 'tonal' : 'text'}
+		iconType="full"
 		aria-label="Select memes"
 		aria-pressed={selecting}
 		title="Select"
 		onclick={() => {
 			selecting = !selecting;
 			selected = new Set();
-		}}><Icon name="select" /></button
+		}}><Icon icon={icons.select} /></Button
 	>
-</header>
+</TopBar>
 
 <main>
 	<div class="heading">
@@ -207,16 +222,12 @@
 				{total} {total === 1 ? 'meme' : 'memes'}{#if lib.ocrPending}{` · reading text in ${lib.ocrPending} ${lib.ocrPending === 1 ? 'image' : 'images'}…`}{/if}
 			</p>
 		</div>
-		<label>
-			<span class="visually-hidden">Sort</span>
-			<select class="select" value={sort ?? ''} onchange={(e) => goto(query({ sort: (e.target as HTMLSelectElement).value }), { reset: false })}>
-				<option value="">{q ? 'Best match' : 'Default order'}</option>
-				<option value="newest">Newest</option>
-				<option value="oldest">Oldest</option>
-				<option value="most_copied">Most copied</option>
-				<option value="title">Title</option>
-			</select>
-		</label>
+		<SelectOutlined
+			label="Sort"
+			options={sortOptions}
+			value={sort ?? ''}
+			onchange={(e) => goto(query({ sort: (e.target as HTMLSelectElement).value }), { reset: false })}
+		/>
 	</div>
 
 	{#if failed}
@@ -243,11 +254,11 @@
 					/>
 				</button>
 				{#if selecting}
-					<span class="check" aria-hidden="true">{#if selected.has(m.id)}<Icon name="check" size={18} />{/if}</span>
+					<span class="check" aria-hidden="true">{#if selected.has(m.id)}<Icon icon={icons.check} size={18} />{/if}</span>
 				{:else}
-					<button class="copy" aria-label="Copy {m.title}" title="Copy" onclick={() => lib.copy(m)}>
-						<Icon name="copy" size={20} />
-					</button>
+					<span class="copy">
+						<FAB size="small" color="primary" elevation="lowered" icon={icons.copy} aria-label="Copy {m.title}" title="Copy" onclick={() => lib.copy(m)} />
+					</span>
 				{/if}
 				<div class="caption">{m.title}</div>
 			</div>
@@ -258,24 +269,17 @@
 
 {#if selecting && selected.size}
 	<div class="bulk-bar" role="toolbar" aria-label="Selected memes">
-		<span class="label-large">{selected.size} selected</span>
-		<select class="select" aria-label="Move to folder" onchange={onBulkMove}>
-			<option value="">Move to…</option>
-			<option value="root">Library (top level)</option>
-			{#each lib.folders as f (f.id)}<option value={f.id}>{f.path}</option>{/each}
-		</select>
+		<span class="label-large count">{selected.size} selected</span>
+		<SelectOutlined label="Folder" options={moveOptions} value="" onchange={onBulkMove} />
 		{#if lib.tags.length}
-			<select class="select" aria-label="Add tag" onchange={onBulkTag}>
-				<option value="">Add tag…</option>
-				{#each lib.tags as t (t.id)}<option value={t.id}>{t.name}</option>{/each}
-			</select>
+			<SelectOutlined label="Tag" options={tagOptions} value="" onchange={onBulkTag} />
 		{/if}
-		<button class="icon-btn" aria-label="Favorite" title="Favorite" onclick={() => bulk({ action: 'favorite', value: true })}><Icon name="star" /></button>
-		<button class="icon-btn" aria-label="Read text again" title="Read text again" onclick={() => bulk({ action: 'ocr' })}><Icon name="refresh" /></button>
-		<button class="icon-btn" aria-label="Move to trash" title="Move to trash" onclick={() => bulk({ action: 'trash' })}><Icon name="delete" /></button>
+		<Button variant="text" iconType="full" aria-label="Favorite" title="Favorite" onclick={() => bulk({ action: 'favorite', value: true })}><Icon icon={icons.star} /></Button>
+		<Button variant="text" iconType="full" aria-label="Read text again" title="Read text again" onclick={() => bulk({ action: 'ocr' })}><Icon icon={icons.refresh} /></Button>
+		<Button variant="text" iconType="full" aria-label="Move to trash" title="Move to trash" onclick={() => bulk({ action: 'trash' })}><Icon icon={icons.delete} /></Button>
 	</div>
 {:else}
-	<button class="fab" onclick={() => fileInput.click()}><Icon name="upload" />Upload</button>
+	<div class="fab"><FAB color="primary-container" size="normal" icon={icons.upload} text="Upload" onclick={() => fileInput.click()} /></div>
 {/if}
 <input
 	bind:this={fileInput}
@@ -291,7 +295,7 @@
 />
 
 {#if dragging}
-	<div class="drop" aria-hidden="true"><Icon name="upload" size={48} /><span class="title-large">Drop to add to {heading}</span></div>
+	<div class="drop" aria-hidden="true"><Icon icon={icons.upload} size={48} /><span class="title-large">Drop to add to {heading}</span></div>
 {/if}
 
 {#if open}
@@ -310,17 +314,17 @@
 		height: 48px;
 		max-width: 720px;
 		padding: 0 16px;
-		border-radius: var(--md-sys-shape-corner-full);
-		background: var(--md-sys-color-surface-container-highest);
-		color: var(--md-sys-color-on-surface-variant);
+		border-radius: var(--m3-shape-full);
+		background: var(--m3c-surface-container-high);
+		color: var(--m3c-on-surface-variant);
 	}
 	.search input {
 		flex: 1;
 		min-width: 0;
 		border: 0;
 		background: transparent;
-		color: var(--md-sys-color-on-surface);
-		font: inherit;
+		color: var(--m3c-on-surface);
+		@apply --m3-body-large;
 		outline: none;
 	}
 	.heading {
@@ -329,9 +333,6 @@
 		justify-content: space-between;
 		gap: 16px;
 		padding: 8px 0 16px;
-	}
-	.muted {
-		color: var(--md-sys-color-on-surface-variant);
 	}
 	.grid {
 		columns: 160px;
@@ -346,12 +347,12 @@
 		position: relative;
 		break-inside: avoid;
 		margin-bottom: 12px;
-		border-radius: var(--md-sys-shape-corner-medium);
+		border-radius: var(--m3-shape-medium);
 		overflow: hidden;
-		background: var(--md-sys-color-surface-container);
+		background: var(--m3c-surface-container);
 	}
 	.card.picked {
-		outline: 3px solid var(--md-sys-color-primary);
+		outline: 3px solid var(--m3c-primary);
 		outline-offset: -3px;
 	}
 	.open {
@@ -369,35 +370,40 @@
 	}
 	.caption {
 		padding: 8px 12px;
-		font-size: 12px;
-		color: var(--md-sys-color-on-surface-variant);
+		@apply --m3-body-small;
+		color: var(--m3c-on-surface-variant);
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
-	.copy,
+	.copy {
+		position: absolute;
+		top: 8px;
+		right: 8px;
+	}
 	.check {
 		position: absolute;
 		top: 8px;
 		right: 8px;
 		display: grid;
 		place-items: center;
-		width: 40px;
-		height: 40px;
-		border: 0;
-		border-radius: 50%;
-		background: var(--md-sys-color-primary);
-		color: var(--md-sys-color-on-primary);
-		box-shadow: var(--md-sys-elevation-1);
-		cursor: pointer;
-	}
-	.check {
 		width: 28px;
 		height: 28px;
-		background: var(--md-sys-color-surface);
-		color: var(--md-sys-color-primary);
-		border: 2px solid var(--md-sys-color-primary);
+		border-radius: 50%;
+		background: var(--m3c-surface);
+		color: var(--m3c-primary);
+		border: 2px solid var(--m3c-primary);
 		pointer-events: none;
+	}
+	.card.picked .check {
+		background: var(--m3c-primary);
+		color: var(--m3c-on-primary);
+	}
+	.fab {
+		position: fixed;
+		right: 16px;
+		bottom: 16px;
+		z-index: 20;
 	}
 	@media (hover: hover) {
 		.copy {
@@ -405,15 +411,15 @@
 			transition: opacity 120ms;
 		}
 		.card:hover .copy,
-		.copy:focus-visible {
+		.copy:focus-within {
 			opacity: 1;
 		}
 	}
 	.empty {
 		padding: 48px 16px;
 		text-align: center;
-		border: 1px dashed var(--md-sys-color-outline-variant);
-		border-radius: var(--md-sys-shape-corner-large);
+		border: 1px dashed var(--m3c-outline-variant);
+		border-radius: var(--m3-shape-large);
 	}
 	.sentinel {
 		min-height: 48px;
@@ -428,8 +434,8 @@
 		place-content: center;
 		justify-items: center;
 		gap: 16px;
-		background: color-mix(in srgb, var(--md-sys-color-primary-container) 85%, transparent);
-		color: var(--md-sys-color-on-primary-container);
+		background: --translucent(var(--m3c-primary-container), 0.85);
+		color: var(--m3c-on-primary-container);
 		pointer-events: none;
 	}
 	.bulk-bar {
@@ -443,11 +449,12 @@
 		align-items: center;
 		gap: 8px;
 		padding: 8px 8px 8px 16px;
-		border-radius: var(--md-sys-shape-corner-large);
-		background: var(--md-sys-color-surface-container-highest);
-		box-shadow: var(--md-sys-elevation-1);
+		border-radius: var(--m3-shape-large);
+		background: var(--m3c-surface-container-highest);
+		--m3v-background: var(--m3c-surface-container-highest);
+		box-shadow: var(--m3-elevation-2);
 	}
-	.bulk-bar span {
+	.bulk-bar .count {
 		margin-right: auto;
 	}
 	@media (min-width: 840px) {

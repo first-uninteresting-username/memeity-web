@@ -1,7 +1,8 @@
-// Shared UI state: folders, tags, the drawer, snackbar messages, and actions that more than
+// Shared UI state: folders, tags, the drawer, OCR progress, and actions that more than
 // one screen uses (upload, copy). All data comes from the API.
 import { api, errorText } from '#lib/api/client.js';
 import type { components } from '#lib/api/schema.js';
+import { snackbar } from 'm3-svelte';
 
 export type Meme = components['schemas']['Meme'];
 export type Folder = components['schemas']['Folder'];
@@ -13,11 +14,12 @@ class Library {
 	folders = $state<Folder[]>([]);
 	tags = $state<Tag[]>([]);
 	drawerOpen = $state(false);
-	message = $state<{ text: string; id: number } | null>(null);
 	/** Bumped after changes that should reload the meme grid. */
 	version = $state(0);
 	/** OCR jobs waiting or running (0 when idle). */
 	ocrPending = $state(0);
+	/** Size of the current OCR batch (the most seen pending at once), for a progress bar. */
+	ocrBatch = $state(0);
 	#polling = false;
 
 	async refresh() {
@@ -45,7 +47,9 @@ class Library {
 				const { data } = await api.GET('/api/v1/jobs', { params: { query: { limit: 1 } } });
 				const now = data ? data.queued + data.running : 0;
 				this.ocrPending = now;
+				this.ocrBatch = Math.max(this.ocrBatch, now);
 				if (now === 0) {
+					this.ocrBatch = 0;
 					if (was > 0) {
 						this.version++;
 					}
@@ -59,8 +63,9 @@ class Library {
 		}
 	}
 
+	/** Shows a message in the snackbar. */
 	toast(text: string) {
-		this.message = { text, id: Date.now() };
+		snackbar(text);
 	}
 
 	folderName(id: string | null | undefined) {
