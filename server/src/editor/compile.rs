@@ -78,6 +78,7 @@ pub fn normalize(content: &mut Content, fonts: &Fonts) -> Result<(), String> {
         return Err(format!("A document can have at most {MAX_LAYERS} layers."));
     }
     let mut ids = HashSet::new();
+    let mut slots = HashSet::new();
     let mut points = 0;
     for layer in &mut content.layers {
         if layer.id.is_empty() {
@@ -107,8 +108,36 @@ pub fn normalize(content: &mut Content, fonts: &Fonts) -> Result<(), String> {
         }
         let id = layer.id.clone();
         let err = |m: &str| format!("Layer {id}: {m}");
+        layer.slot = layer
+            .slot
+            .take()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        if let Some(slot) = &layer.slot {
+            if !matches!(layer.kind, LayerKind::Image(_) | LayerKind::Text(_)) {
+                return Err(err("only image and text layers can be template slots."));
+            }
+            if slot.len() > MAX_SLOT
+                || !slot
+                    .chars()
+                    .all(|ch| ch.is_ascii_alphanumeric() || ch == '_' || ch == '-')
+            {
+                return Err(err(&format!(
+                    "slot names are 1 to {MAX_SLOT} letters, digits, - and _."
+                )));
+            }
+            if !slots.insert(slot.clone()) {
+                return Err(format!("Two layers are the slot “{slot}”."));
+            }
+        }
+        let is_slot = layer.slot.is_some();
         match &mut layer.kind {
-            LayerKind::Image(_) => {
+            LayerKind::Image(img) => {
+                if img.source.is_none() && !is_slot {
+                    return Err(err(
+                        "an image needs a source: {\"meme\": id} or {\"asset\": id} (only template slots may be empty).",
+                    ));
+                }
                 layer.transform.get_or_insert(Transform {
                     x: 0.0,
                     y: 0.0,
@@ -280,8 +309,13 @@ fn layer_svg(s: &mut String, layer: &Layer, fonts: &Fonts) {
     match &layer.kind {
         LayerKind::Image(img) => {
             let href = match &img.source {
-                ImageSource::Meme { meme } => format!("/api/v1/memes/{meme}/file"),
-                ImageSource::Asset { asset } => format!("/api/v1/assets/{asset}/file"),
+                Some(ImageSource::Meme { meme }) => format!("/api/v1/memes/{meme}/file"),
+                Some(ImageSource::Asset { asset }) => format!("/api/v1/assets/{asset}/file"),
+                None => {
+                    placeholder_svg(s, w, h);
+                    *s += "</g>";
+                    return;
+                }
             };
             let _ = write!(
                 s,
@@ -391,6 +425,41 @@ fn layer_svg(s: &mut String, layer: &Layer, fonts: &Fonts) {
         }
     }
     *s += "</g>";
+}
+
+/// An empty image slot: a grey box with a dashed outline and a picture symbol.
+fn placeholder_svg(s: &mut String, w: f64, h: f64) {
+    let m = w.min(h);
+    let sw = (m * 0.01).max(2.0);
+    let _ = write!(
+        s,
+        r##"<rect width="{}" height="{}" fill="#d4d4d8"/><rect x="{}" y="{}" width="{}" height="{}" fill="none" stroke="#71717a" stroke-width="{}" stroke-dasharray="{} {}"/>"##,
+        n(w),
+        n(h),
+        n(sw / 2.0),
+        n(sw / 2.0),
+        n((w - sw).max(0.0)),
+        n((h - sw).max(0.0)),
+        n(sw),
+        n(sw * 3.0),
+        n(sw * 2.0)
+    );
+    // Mountains and a sun in a square of a third of the shorter side, centered.
+    let k = m / 3.0;
+    let (x0, y0) = ((w - k) / 2.0, (h - k) / 2.0);
+    let p = |x: f64, y: f64| format!("{},{}", n(x0 + x * k), n(y0 + y * k));
+    let _ = write!(
+        s,
+        r##"<circle cx="{}" cy="{}" r="{}" fill="#a1a1aa"/><polygon points="{} {} {} {} {}" fill="#a1a1aa"/>"##,
+        n(x0 + 0.72 * k),
+        n(y0 + 0.28 * k),
+        n(0.12 * k),
+        p(0.0, 1.0),
+        p(0.35, 0.4),
+        p(0.6, 0.75),
+        p(0.75, 0.6),
+        p(1.0, 1.0)
+    );
 }
 
 fn shape_svg(s: &mut String, shape: &ShapeLayer, w: f64, h: f64) {

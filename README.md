@@ -7,7 +7,7 @@ filename, text in the image (OCR) or what they show, tag them, and edit them wit
 layer-based editor (including raw SVG layers). Everything runs on the server behind a
 documented API, so you can build your own frontend or let agents use it.
 
-Status: M4 (library, search, OCR, layer editor). See [PLAN.md](PLAN.md).
+Status: M5 (library, search, OCR, layer editor, templates, MCP endpoint). See [PLAN.md](PLAN.md).
 
 ## Run
 
@@ -16,7 +16,8 @@ docker build -t memeity .
 docker run -p 8080:8080 -v memeity-data:/data -e MEMEITY_PASSWORD='choose a password' memeity
 ```
 
-Then open http://localhost:8080. API docs: `/api/docs`. Agent guide: [docs/agents.md](docs/agents.md).
+Then open http://localhost:8080. API docs: `/api/docs`. Agent guide: [docs/agents.md](docs/agents.md)
+(also at `/llms.txt`). MCP: `/mcp`, with the same credentials.
 
 | Env | Default | |
 |---|---|---|

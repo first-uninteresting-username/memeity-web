@@ -50,6 +50,44 @@ pub async fn path(state: &AppState, id: &str) -> ApiResult<PathBuf> {
         .join(format!("{id}.{}", names::ext_for_mime(&mime))))
 }
 
+/// Stores an image as an asset, or returns the asset that already has exactly these bytes.
+pub async fn store(state: &AppState, name: &str, bytes: &[u8]) -> ApiResult<Asset> {
+    let (mime, w, h) = probe(bytes)?;
+    let hash = hash(bytes);
+    let existing: Option<Asset> = sqlx::query_as("SELECT * FROM assets WHERE hash = ?")
+        .bind(&hash)
+        .fetch_optional(&state.db)
+        .await?;
+    if let Some(a) = existing {
+        return Ok(with_url(a));
+    }
+    let id = new_id("a");
+    let file = state
+        .library
+        .assets
+        .join(format!("{id}.{}", names::ext_for_mime(mime)));
+    tokio::fs::write(&file, bytes)
+        .await
+        .map_err(anyhow::Error::from)?;
+    sqlx::query("INSERT INTO assets (id, hash, name, mime, width, height, size, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+        .bind(&id)
+        .bind(&hash)
+        .bind(name)
+        .bind(mime)
+        .bind(w as i64)
+        .bind(h as i64)
+        .bind(bytes.len() as i64)
+        .bind(now())
+        .execute(&state.db)
+        .await?;
+    Ok(with_url(
+        sqlx::query_as("SELECT * FROM assets WHERE id = ?")
+            .bind(&id)
+            .fetch_one(&state.db)
+            .await?,
+    ))
+}
+
 /// Multipart form for asset uploads.
 #[derive(ToSchema)]
 #[allow(dead_code)]
@@ -90,41 +128,7 @@ pub async fn upload(
                 "Images can be at most 25 MiB.",
             ));
         }
-        let (mime, w, h) = probe(&bytes)?;
-        let hash = hash(&bytes);
-        let existing: Option<Asset> = sqlx::query_as("SELECT * FROM assets WHERE hash = ?")
-            .bind(&hash)
-            .fetch_optional(&state.db)
-            .await?;
-        if let Some(a) = existing {
-            out.push(with_url(a));
-            continue;
-        }
-        let id = new_id("a");
-        let file = state
-            .library
-            .assets
-            .join(format!("{id}.{}", names::ext_for_mime(mime)));
-        tokio::fs::write(&file, &bytes)
-            .await
-            .map_err(anyhow::Error::from)?;
-        sqlx::query("INSERT INTO assets (id, hash, name, mime, width, height, size, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-            .bind(&id)
-            .bind(&hash)
-            .bind(&name)
-            .bind(mime)
-            .bind(w as i64)
-            .bind(h as i64)
-            .bind(bytes.len() as i64)
-            .bind(now())
-            .execute(&state.db)
-            .await?;
-        out.push(with_url(
-            sqlx::query_as("SELECT * FROM assets WHERE id = ?")
-                .bind(&id)
-                .fetch_one(&state.db)
-                .await?,
-        ));
+        out.push(store(&state, &name, &bytes).await?);
     }
     if out.is_empty() {
         return Err(ApiError::bad_request("Send at least one `file` field."));
@@ -164,15 +168,22 @@ pub async fn file(State(state): State<AppState>, _: Authed, Path(id): Path<Strin
         .into_response())
 }
 
-/// Delete an asset. Documents that use it show nothing in its place.
+/// Delete an asset. Documents that use it show nothing in its place. An asset a template
+/// uses can't be deleted (409); change or delete the template first.
 #[utoipa::path(delete, operation_id = "delete_asset", path = "/assets/{id}", tag = "editor", params(("id" = String, Path)),
-    responses((status = 204, description = "Deleted"), (status = 404, body = Problem, content_type = "application/problem+json")))]
+    responses((status = 204, description = "Deleted"), (status = 404, body = Problem, content_type = "application/problem+json"),
+        (status = 409, body = Problem, content_type = "application/problem+json", description = "A template uses it")))]
 pub async fn delete(
     State(state): State<AppState>,
     _: Authed,
     Path(id): Path<String>,
 ) -> ApiResult<StatusCode> {
     let p = path(&state, &id).await?;
+    if let Some(name) = crate::templates::using_asset(&state, &id).await? {
+        return Err(ApiError::conflict(format!(
+            "The template “{name}” uses this asset. Change or delete the template first."
+        )));
+    }
     sqlx::query("DELETE FROM assets WHERE id = ?")
         .bind(&id)
         .execute(&state.db)

@@ -31,6 +31,7 @@ pub struct DocRow {
     pub title: String,
     pub base_meme_id: Option<String>,
     pub meme_id: Option<String>,
+    pub template_id: Option<String>,
     pub revision: i64,
     pub head: i64,
     pub content: String,
@@ -70,6 +71,7 @@ impl Editor {
         &self,
         title: &str,
         base_meme_id: Option<&str>,
+        template_id: Option<&str>,
         mut content: Content,
     ) -> ApiResult<DocRow> {
         self.normalize(&mut content)?;
@@ -77,11 +79,12 @@ impl Editor {
         let json = serde_json::to_string(&content).map_err(anyhow::Error::from)?;
         let t = now();
         sqlx::query(
-            "INSERT INTO documents (id, title, base_meme_id, revision, head, content, created_at, updated_at) VALUES (?, ?, ?, 1, 1, ?, ?, ?)",
+            "INSERT INTO documents (id, title, base_meme_id, template_id, revision, head, content, created_at, updated_at) VALUES (?, ?, ?, ?, 1, 1, ?, ?, ?)",
         )
         .bind(&id)
         .bind(title)
         .bind(base_meme_id)
+        .bind(template_id)
         .bind(&json)
         .bind(t)
         .bind(t)
@@ -201,6 +204,16 @@ impl Editor {
     pub async fn set_meme(&self, id: &str, meme_id: &str) -> ApiResult<()> {
         sqlx::query("UPDATE documents SET meme_id = ?, updated_at = ? WHERE id = ?")
             .bind(meme_id)
+            .bind(now())
+            .bind(id)
+            .execute(&self.db)
+            .await?;
+        Ok(())
+    }
+
+    pub async fn set_template(&self, id: &str, template_id: &str) -> ApiResult<()> {
+        sqlx::query("UPDATE documents SET template_id = ?, updated_at = ? WHERE id = ?")
+            .bind(template_id)
             .bind(now())
             .bind(id)
             .execute(&self.db)

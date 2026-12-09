@@ -11,6 +11,7 @@ pub mod error;
 pub mod folders;
 pub mod jobs;
 pub mod library;
+pub mod mcp;
 pub mod memes;
 pub mod ocr;
 mod patch;
@@ -18,6 +19,7 @@ pub mod search;
 pub mod settings;
 mod system;
 pub mod tags;
+pub mod templates;
 
 use axum::Router;
 use axum::http::{HeaderValue, header};
@@ -92,7 +94,9 @@ impl AppState {
         description = "Self-hosted meme library. Every capability of the web UI is available \
             here. Authenticate with a session cookie (`POST /api/v1/auth/login`), \
             `Authorization: Bearer <token>`, or HTTP Basic with the password \
-            (`curl -u :password`). Errors are RFC 9457 problem details.",
+            (`curl -u :password`). Errors are RFC 9457 problem details. Agents: a \
+            task-oriented guide is at `/llms.txt`, and an MCP endpoint (Streamable HTTP, same \
+            credentials) is at `/mcp`.",
         license(name = "AGPL-3.0-only", identifier = "AGPL-3.0-only"),
     ),
     // Schemas used only from query parameters aren't collected automatically.
@@ -106,6 +110,7 @@ impl AppState {
         (name = "trash", description = "Deleted memes"),
         (name = "jobs", description = "Background work: OCR"),
         (name = "editor", description = "Layered documents: edit, render, save as memes"),
+        (name = "templates", description = "Layered documents with slots to fill, for starting new memes"),
         (name = "settings", description = "Instance settings"),
         (name = "auth", description = "Password, sessions and API tokens"),
         (name = "system", description = "Health and instance info"),
@@ -170,6 +175,10 @@ fn api() -> OpenApiRouter<AppState> {
         .routes(routes!(documents::render_document))
         .routes(routes!(documents::render_stateless))
         .routes(routes!(documents::save))
+        .routes(routes!(templates::save_as_template))
+        .routes(routes!(templates::list, templates::create))
+        .routes(routes!(templates::get, templates::update, templates::delete))
+        .routes(routes!(templates::thumb))
         .routes(routes!(documents::font))
         .routes(routes!(assets::list))
         .routes(routes!(assets::file))
@@ -202,11 +211,22 @@ pub fn openapi_json() -> String {
     openapi().to_pretty_json().expect("spec serializes") + "\n"
 }
 
+/// The agent guide, served as `/llms.txt`.
+const AGENTS_GUIDE: &str = include_str!("../../docs/agents.md");
+
 /// Pinned Scalar release for the interactive docs (loaded by the visitor's browser).
 const SCALAR: &str = "https://cdn.jsdelivr.net/npm/@scalar/api-reference@1.82.1";
 
 pub fn app(state: AppState) -> Router {
     let (api, _) = api().split_for_parts();
+    // MCP tools call the REST router in-process; /mcp requires the same credentials.
+    let mcp = Router::new()
+        .route_service("/mcp", mcp::service(api.clone().with_state(state.clone())))
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            mcp::require_auth,
+        ));
+    let api = api.merge(mcp);
     let spec: Arc<str> = openapi_json().into();
     let web = &state.config.web_dir;
     let spa = ServeDir::new(web).fallback(ServeFile::new(web.join("200.html")));
@@ -214,6 +234,7 @@ pub fn app(state: AppState) -> Router {
         "/api/openapi.json",
         get(move || async move { ([(header::CONTENT_TYPE, HeaderValue::from_static("application/json"))], spec.to_string()) }),
     )
+    .route("/llms.txt", get(|| async { ([(header::CONTENT_TYPE, "text/markdown; charset=utf-8")], AGENTS_GUIDE) }))
     .route("/api/docs", get(|| async { Html(format!(
         r#"<!doctype html><html><head><title>memeity API</title><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><script id="api-reference" data-url="/api/openapi.json"></script><script src="{SCALAR}"></script></body></html>"#
     )) }))

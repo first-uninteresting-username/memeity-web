@@ -51,6 +51,7 @@ import pointerIcon from '@ktibow/iconset-material-symbols/arrow-selector-tool-ou
 import alignLeftIcon from '@ktibow/iconset-material-symbols/format-align-left';
 import alignCenterIcon from '@ktibow/iconset-material-symbols/format-align-center';
 import alignRightIcon from '@ktibow/iconset-material-symbols/format-align-right';
+import templateIcon from '@ktibow/iconset-material-symbols/space-dashboard-outline';
 
 export const icons = {
 	add,
@@ -103,4 +104,5 @@ export const icons = {
 	alignLeft: alignLeftIcon,
 	alignCenter: alignCenterIcon,
 	alignRight: alignRightIcon,
+	template: templateIcon,
 };

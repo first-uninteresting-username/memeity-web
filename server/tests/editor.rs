@@ -1,4 +1,4 @@
-//! M4: documents, layers, history, rendering and saving. Render snapshots live in
+//! M4: documents, layers, history, rendering and saving; M5: templates. Render snapshots live in
 //! `tests/snapshots/`; regenerate them with `UPDATE_SNAPSHOTS=1 cargo test --test editor`.
 
 mod common;
@@ -613,4 +613,375 @@ async fn renders_cannot_read_local_files() {
         )
         .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+}
+
+// ---------------------------------------------------------------------------------------
+// M5: templates
+
+/// A template with a fixed picture from the library, an image slot and two text slots.
+async fn template(t: &T, meme: &str) -> Value {
+    let r = t
+        .call(
+            Method::POST,
+            "/api/v1/templates",
+            Some(json!({
+                "name": "  Two panel ",
+                "canvas": { "width": 400, "height": 300, "background": "#ffffff" },
+                "layers": [
+                    { "type": "image", "source": { "meme": meme },
+                      "transform": { "x": 0, "y": 0, "width": 200, "height": 300, "rotation": 0 } },
+                    { "type": "image", "slot": "image", "source": { "meme": meme },
+                      "transform": { "x": 200, "y": 0, "width": 200, "height": 300, "rotation": 0 } },
+                    { "type": "text", "slot": "top", "text": "TOP TEXT", "size": 30 },
+                    { "type": "text", "slot": "bottom", "text": "BOTTOM", "size": 30,
+                      "transform": { "x": 0, "y": 250, "width": 400, "height": 0, "rotation": 0 } }
+                ]
+            })),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.text);
+    r.body
+}
+
+#[tokio::test]
+async fn templates_store_slots_and_render_previews() {
+    let t = T::new().await;
+    let meme = t.meme("base.png", 64, 40).await;
+    let tpl = template(&t, &meme).await;
+    let id = tpl["id"].as_str().unwrap().to_string();
+    assert!(id.starts_with("tpl_"), "{id}");
+    assert_eq!(tpl["name"], "Two panel");
+    assert_eq!(
+        (tpl["width"].clone(), tpl["height"].clone()),
+        (json!(400), json!(300))
+    );
+    assert_eq!(tpl["thumb_url"], format!("/api/v1/templates/{id}/thumb"));
+    let layers = tpl["layers"].as_array().unwrap();
+    assert_eq!(
+        tpl["slots"],
+        json!([
+            { "name": "image", "type": "image", "layer_id": layers[1]["id"], "text": null },
+            { "name": "top", "type": "text", "layer_id": layers[2]["id"], "text": "TOP TEXT" },
+            { "name": "bottom", "type": "text", "layer_id": layers[3]["id"], "text": "BOTTOM" },
+        ])
+    );
+    // The library picture became an asset; the image slot is stored empty.
+    let asset = layers[0]["source"]["asset"]
+        .as_str()
+        .expect("copied into an asset")
+        .to_string();
+    assert_eq!(layers[1]["source"], Value::Null);
+    let assets = t.ok(Method::GET, "/api/v1/assets", None).await;
+    assert_eq!(assets.as_array().unwrap().len(), 1);
+    assert_eq!(assets[0]["name"], "base");
+
+    // The empty slot renders as a placeholder.
+    let png = t
+        .render(json!({ "canvas": tpl["canvas"], "layers": tpl["layers"] }))
+        .await;
+    snapshot("template", &png);
+
+    // The list leaves out the layers.
+    let list = t.ok(Method::GET, "/api/v1/templates", None).await;
+    assert_eq!(list.as_array().unwrap().len(), 1);
+    assert_eq!(list[0]["id"], id.as_str());
+    assert!(list[0].get("layers").is_none());
+
+    // Thumbnails: WebP at the requested width, cached by ETag.
+    let r = t
+        .call(Method::GET, &format!("/api/v1/templates/{id}/thumb?w=150"), None)
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert_eq!(r.headers[header::CONTENT_TYPE], "image/webp");
+    let img = image::load_from_memory(&r.bytes).unwrap();
+    assert_eq!((img.width(), img.height()), (160, 120));
+    let etag = r.headers[header::ETAG].to_str().unwrap().to_string();
+    let req = Request::builder()
+        .uri(format!("/api/v1/templates/{id}/thumb?w=150"))
+        .header("authorization", &t.auth)
+        .header(header::IF_NONE_MATCH, &etag)
+        .body(Body::empty())
+        .unwrap();
+    assert_eq!(send(&t.i.app, req).await.status, StatusCode::NOT_MODIFIED);
+
+    // Purging the meme doesn't break the template.
+    t.ok(Method::DELETE, &format!("/api/v1/memes/{meme}"), None).await;
+    t.ok(Method::DELETE, &format!("/api/v1/trash/{meme}"), None).await;
+    let r = t
+        .call(Method::GET, &format!("/api/v1/templates/{id}/thumb"), None)
+        .await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(
+        t.call(Method::GET, &format!("/api/v1/assets/{asset}/file"), None)
+            .await
+            .status,
+        StatusCode::OK
+    );
+
+    // An asset a template uses can't be deleted.
+    let r = t
+        .call(Method::DELETE, &format!("/api/v1/assets/{asset}"), None)
+        .await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+    assert!(
+        r.body["detail"].as_str().unwrap().contains("Two panel"),
+        "{}",
+        r.text
+    );
+
+    // Renaming; slot rules.
+    let renamed = t
+        .ok(
+            Method::PATCH,
+            &format!("/api/v1/templates/{id}"),
+            Some(json!({ "name": "Renamed" })),
+        )
+        .await;
+    assert_eq!(renamed["name"], "Renamed");
+    assert_eq!(renamed["layers"], tpl["layers"]);
+    for (layers, why) in [
+        (
+            json!([{ "type": "shape", "shape": "rect", "slot": "x" }]),
+            "only image and text",
+        ),
+        (
+            json!([{ "type": "text", "text": "a", "slot": "x" }, { "type": "text", "text": "b", "slot": "x" }]),
+            "Two layers",
+        ),
+        (
+            json!([{ "type": "text", "text": "a", "slot": "a b" }]),
+            "slot names",
+        ),
+        (json!([{ "type": "image" }]), "needs a source"),
+    ] {
+        let r = t
+            .call(
+                Method::PATCH,
+                &format!("/api/v1/templates/{id}"),
+                Some(json!({ "layers": layers })),
+            )
+            .await;
+        assert_eq!(r.status, StatusCode::BAD_REQUEST, "{layers}");
+        assert!(r.body["detail"].as_str().unwrap().contains(why), "{}", r.text);
+    }
+    let r = t
+        .call(
+            Method::PATCH,
+            &format!("/api/v1/templates/{id}"),
+            Some(json!({ "name": " " })),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+
+    // Deleting it frees the asset.
+    let r = t
+        .call(Method::DELETE, &format!("/api/v1/templates/{id}"), None)
+        .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+    let r = t
+        .call(Method::GET, &format!("/api/v1/templates/{id}"), None)
+        .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let r = t
+        .call(Method::DELETE, &format!("/api/v1/assets/{asset}"), None)
+        .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+}
+
+#[tokio::test]
+async fn documents_from_templates() {
+    let t = T::new().await;
+    let meme = t.meme("wide.png", 64, 40).await;
+    let tpl = template(&t, &meme).await;
+    let tid = tpl["id"].as_str().unwrap().to_string();
+    let asset = tpl["layers"][0]["source"]["asset"].as_str().unwrap().to_string();
+    // 64×40 fitted into the 200×300 slot at x=200: 200×125, centered vertically.
+    let fitted = json!({ "x": 200.0, "y": 87.5, "width": 200.0, "height": 125.0, "rotation": 0.0 });
+
+    // Filled in one call.
+    let r = t
+        .call(
+            Method::POST,
+            "/api/v1/documents",
+            Some(json!({ "template_id": tid, "fill": { "top": "hello", "image": meme } })),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.text);
+    let doc = r.body;
+    assert_eq!(doc["title"], "Two panel");
+    assert_eq!(doc["template_id"], tid.as_str());
+    assert_eq!(doc["base_meme_id"], Value::Null);
+    let layers = doc["layers"].as_array().unwrap();
+    let ids: Vec<&Value> = layers.iter().map(|l| &l["id"]).collect();
+    let tpl_ids: Vec<&Value> = tpl["layers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| &l["id"])
+        .collect();
+    assert_eq!(ids, tpl_ids, "layer ids are kept");
+    assert_eq!(layers[1]["source"], json!({ "meme": meme }));
+    assert_eq!(layers[1]["slot"], "image");
+    assert_eq!(layers[1]["transform"], fitted);
+    assert_eq!(
+        (layers[2]["text"].clone(), layers[2]["name"].clone()),
+        (json!("hello"), json!("hello"))
+    );
+    assert_eq!(
+        layers[3]["text"], "BOTTOM",
+        "slots left out keep the template's text"
+    );
+    let docs = t.ok(Method::GET, "/api/v1/documents", None).await;
+    assert_eq!(docs["items"][0]["template_id"], tid.as_str());
+
+    // An image slot also takes an asset id.
+    let d = t
+        .ok(
+            Method::POST,
+            "/api/v1/documents",
+            Some(json!({ "template_id": tid, "fill": { "image": asset }, "title": "mine" })),
+        )
+        .await;
+    assert_eq!(d["layers"][1]["source"], json!({ "asset": asset }));
+    assert_eq!(d["title"], "mine");
+
+    // Mistakes.
+    for (body, status, why) in [
+        (
+            json!({ "template_id": tid, "fill": { "nope": "x" } }),
+            400,
+            "Its slots: image, top, bottom.",
+        ),
+        (
+            json!({ "template_id": tid, "fill": { "top": { "meme": meme } } }),
+            400,
+            "is text",
+        ),
+        (
+            json!({ "template_id": tid, "fill": { "image": "m_0000000000000000" } }),
+            400,
+            "No meme",
+        ),
+        (
+            json!({ "template_id": tid, "base_meme_id": meme }),
+            400,
+            "leave out",
+        ),
+        (json!({ "fill": { "top": "x" } }), 400, "needs a template_id"),
+        (
+            json!({ "template_id": "tpl_0000000000000000" }),
+            404,
+            "No such template",
+        ),
+    ] {
+        let r = t
+            .call(Method::POST, "/api/v1/documents", Some(body.clone()))
+            .await;
+        assert_eq!(r.status.as_u16(), status, "{body}: {}", r.text);
+        assert!(
+            r.body["detail"].as_str().unwrap().contains(why),
+            "{body}: {}",
+            r.text
+        );
+    }
+
+    // Unfilled: the image slot is empty, and saving says so.
+    let doc = t
+        .ok(
+            Method::POST,
+            "/api/v1/documents",
+            Some(json!({ "template_id": tid })),
+        )
+        .await;
+    let id = doc["id"].as_str().unwrap().to_string();
+    let slot = doc["layers"][1]["id"].as_str().unwrap().to_string();
+    assert_eq!(doc["layers"][1]["source"], Value::Null);
+    let r = t
+        .call(Method::POST, &format!("/api/v1/documents/{id}/save"), None)
+        .await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+    assert!(
+        r.body["detail"].as_str().unwrap().contains("image slot image"),
+        "{}",
+        r.text
+    );
+
+    // Picking a picture for the empty slot fits it into the slot's box; undo empties it again.
+    let d = t
+        .ok(
+            Method::PATCH,
+            &format!("/api/v1/documents/{id}/layers/{slot}"),
+            Some(json!({ "source": { "meme": meme } })),
+        )
+        .await;
+    assert_eq!(d["layers"][1]["transform"], fitted);
+    let d = t
+        .ok(Method::POST, &format!("/api/v1/documents/{id}/undo"), None)
+        .await;
+    assert_eq!(d["layers"][1]["source"], Value::Null);
+    assert_eq!(d["layers"][1]["transform"]["width"], 200.0);
+    assert_eq!(d["layers"][1]["transform"]["height"], 300.0);
+    let d = t
+        .ok(Method::POST, &format!("/api/v1/documents/{id}/redo"), None)
+        .await;
+    assert_eq!(d["layers"][1]["transform"], fitted);
+    let saved = t
+        .ok(Method::POST, &format!("/api/v1/documents/{id}/save"), None)
+        .await;
+    assert_eq!(saved["created"], true);
+    assert_eq!(saved["meme"]["title"], "Two panel");
+
+    // Save the document as a new template: the image slot is emptied again.
+    let r = t
+        .call(
+            Method::POST,
+            &format!("/api/v1/documents/{id}/save-as-template"),
+            None,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.text);
+    let copy = r.body;
+    let copy_id = copy["id"].as_str().unwrap().to_string();
+    assert_ne!(copy_id, tid);
+    assert_eq!(copy["name"], "Two panel");
+    assert_eq!(copy["slots"], tpl["slots"]);
+    assert_eq!(copy["layers"][1]["source"], Value::Null);
+    assert_eq!(copy["layers"][1]["transform"], fitted, "the box is kept as it is");
+    let d = t.ok(Method::GET, &format!("/api/v1/documents/{id}"), None).await;
+    assert_eq!(d["template_id"], copy_id.as_str());
+
+    // …or over an existing one.
+    let r = t
+        .call(
+            Method::POST,
+            &format!("/api/v1/documents/{id}/save-as-template"),
+            Some(json!({ "template_id": copy_id, "name": "v2" })),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert_eq!(r.body["id"], copy_id.as_str());
+    assert_eq!(r.body["name"], "v2");
+    assert_eq!(
+        t.ok(Method::GET, "/api/v1/templates", None)
+            .await
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    let r = t
+        .call(
+            Method::POST,
+            &format!("/api/v1/documents/{id}/save-as-template"),
+            Some(json!({ "template_id": "tpl_0000000000000000" })),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+
+    // Deleting a template keeps the documents started from it.
+    t.ok(Method::DELETE, &format!("/api/v1/templates/{copy_id}"), None)
+        .await;
+    let d = t.ok(Method::GET, &format!("/api/v1/documents/{id}"), None).await;
+    assert_eq!(d["template_id"], Value::Null);
+    assert_eq!(d["layers"].as_array().unwrap().len(), 4);
 }
