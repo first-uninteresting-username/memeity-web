@@ -124,7 +124,66 @@ corrected by hand gets `409` unless you add `?force=true`. For many memes:
 `POST /api/v1/memes/bulk {"ids": […], "action": "ocr"}` (skips hand-corrected text).
 Finished jobs are kept for 7 days.
 
+## Edit a meme (layers)
+
+Edits happen in a **document**: a canvas plus layers, bottom to top. The server compiles it
+to SVG and renders it with the same fonts the web editor previews with. Originals are never
+changed: saving writes a new meme (and later saves update that one).
+
+```sh
+B=https://memes.example.com/api/v1
+# 1. Start from a meme (it becomes the locked bottom layer "base"), or from an empty canvas:
+curl -u :PASSWORD -X POST $B/documents -H 'content-type: application/json' \
+  -d '{"base_meme_id": "m_…"}'                 # or {"width": 1080, "height": 1080}
+# → {"id": "d_…", "revision": 1, "canvas": {…}, "layers": [{"id": "base", …}], …}
+
+# 2. Add a caption. Text spans the canvas near the top unless you give a transform.
+curl -u :PASSWORD -X POST $B/documents/d_…/layers -H 'content-type: application/json' \
+  -d '{"type": "text", "text": "When the API works on the first try"}'
+# → {"layer": {"id": "l_…", "transform": {…}}, "document": {…}}
+
+# 3. Look at it (PNG), adjust, look again.
+curl -u :PASSWORD "$B/documents/d_…/render?scale=0.5" -o preview.png
+curl -u :PASSWORD -X PATCH $B/documents/d_…/layers/l_… -H 'content-type: application/json' \
+  -d '{"size": 110, "transform": {"y": 900}}'
+
+# 4. Save into the library (lossless WebP). The response has the new meme.
+curl -u :PASSWORD -X POST $B/documents/d_…/save
+```
+
+**Layers** (`POST /documents/{id}/layers`, `?index=` to insert below the top). Every layer is a
+box, `transform: {x, y, width, height, rotation}` in canvas pixels; content is drawn inside it
+and rotates around its center. Common fields: `name`, `visible`, `locked`, `opacity` (0–1).
+
+| `type` | Fields | Notes |
+|---|---|---|
+| `text` | `text`, `size`, `fill`, `stroke` (outline color or `null`), `stroke_width` (× size, default 0.08), `align`, `line_height`, `uppercase` (default true) | Wraps to the box width; the server sets the height. Font: Anton, emoji via Noto Emoji. |
+| `image` | `source: {"meme": id}` or `{"asset": id}` | Stretched to the box; a new one fits the canvas. Upload stickers with `POST /assets` (multipart `file`). |
+| `shape` | `shape`: `rect`, `ellipse`, `line`, `arrow`; `fill`, `stroke`, `stroke_width`, `corner_radius` | Lines and arrows run left → right through the box; rotate the layer to aim them. |
+| `drawing` | `strokes: [{points: [[x,y]…], color, width}]`, `erase: [{points, width}]`, `view: [w, h]` | Points are in `view` space (default: the box size). Erase strokes only cut this layer. |
+| `svg` | `markup`: one `<svg>` element with a `viewBox` | Sanitized: no scripts, styles, event handlers, foreignObject or outside links. |
+
+**Change a layer** with `PATCH /documents/{id}/layers/{layer_id}`: a JSON merge patch, so send
+only what changes (`{"transform": {"rotation": -10}}` keeps x/y/width/height). Arrays such as
+`strokes` are replaced as a whole. `null` resets a field to its default. Other layer calls:
+`DELETE …/layers/{layer_id}`, `POST …/layers/{layer_id}/move {"index": 0}` (0 = bottom).
+
+**Canvas**: `PATCH /documents/{id}/canvas` with any of `background` (`null` = transparent),
+`rotation` (0/90/180/270), `width`/`height`, and `extend: {top, right, bottom, left}` which
+grows the canvas (a caption bar: `{"extend": {"top": 250}, "background": "#fff"}`) or crops it
+with negative values; layers keep their place on the picture.
+
+**History**: every change is a revision. `POST …/undo`, `POST …/redo`, `GET …/revisions`.
+Send `If-Match: <revision>` on changes to make sure nobody edited in between: a stale one gets
+`409`, so re-read the document and retry. Without `If-Match` the change applies to whatever is
+current.
+
+**Output**: `GET …/svg` (the compiled SVG), `GET …/render?format=png|webp|jpeg&scale=0.05–4`,
+and `POST /render` with `{"canvas": …, "layers": […], "format": "png"}` to render something
+without storing a document. `POST …/save` takes optional `title`, `folder_id` and
+`as_new: true` (another meme instead of updating the one this document saved before). Memes
+made in the editor have `document_id`: open that document to keep editing.
+
 ## Coming with later milestones
 
-Captioning, SVG layers, rendering and templates (PLAN.md §8) will be documented here as
-their endpoints land.
+Templates and the MCP endpoint (M5); sharing, import from links and export (M6).

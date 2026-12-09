@@ -46,6 +46,7 @@ COPY --from=models /models /app/models
 ENV MEMEITY_DATA=/data \
     MEMEITY_WEB=/app/web \
     MEMEITY_MODELS=/app/models \
+    MEMEITY_FONTS=/app/fonts \
     PORT=8080 \
     RUST_LOG=info,tower_http=warn,ort=warn
 USER memeity

@@ -1,9 +1,12 @@
 //! memeity server: the HTTP API (spec generated from these handlers) plus the web SPA.
 
+pub mod assets;
 pub mod auth;
 pub mod config;
 mod cursor;
 pub mod db;
+pub mod documents;
+pub mod editor;
 pub mod error;
 pub mod folders;
 pub mod jobs;
@@ -36,6 +39,7 @@ pub struct AppState {
     pub auth: Arc<auth::AuthState>,
     pub library: Arc<library::Library>,
     pub jobs: Arc<jobs::Jobs>,
+    pub editor: Arc<editor::Editor>,
 }
 
 impl AppState {
@@ -51,12 +55,15 @@ impl AppState {
         let db = db::open(&config.data_dir).await?;
         let library = Arc::new(library::Library::open(&config.data_dir, db.clone()).await?);
         let jobs = Arc::new(jobs::Jobs::new(db.clone(), library.clone(), ocr));
+        let fonts = Arc::new(editor::fonts::Fonts::load(&config.fonts_dir)?);
+        let editor = Arc::new(editor::Editor::new(fonts, db.clone()));
         let state = Self {
             db,
             config: Arc::new(config),
             auth: Default::default(),
             library,
             jobs,
+            editor,
         };
         auth::init_password(&state).await?;
         Ok(state)
@@ -89,7 +96,7 @@ impl AppState {
         license(name = "AGPL-3.0-only", identifier = "AGPL-3.0-only"),
     ),
     // Schemas used only from query parameters aren't collected automatically.
-    components(schemas(memes::FileFormat, memes::Sort)),
+    components(schemas(memes::FileFormat, memes::Sort, editor::render::Format)),
     modifiers(&Security),
     security(("bearer" = []), ("basic" = []), ("cookie" = [])),
     tags(
@@ -98,6 +105,7 @@ impl AppState {
         (name = "tags", description = "Tags"),
         (name = "trash", description = "Deleted memes"),
         (name = "jobs", description = "Background work: OCR"),
+        (name = "editor", description = "Layered documents: edit, render, save as memes"),
         (name = "settings", description = "Instance settings"),
         (name = "auth", description = "Password, sessions and API tokens"),
         (name = "system", description = "Health and instance info"),
@@ -144,6 +152,28 @@ fn api() -> OpenApiRouter<AppState> {
         .routes(routes!(jobs::rerun))
         .routes(routes!(jobs::list))
         .routes(routes!(jobs::get))
+        .routes(routes!(documents::list, documents::create))
+        .routes(routes!(
+            documents::get,
+            documents::replace,
+            documents::update,
+            documents::delete
+        ))
+        .routes(routes!(documents::add_layer))
+        .routes(routes!(documents::update_layer, documents::delete_layer))
+        .routes(routes!(documents::move_layer))
+        .routes(routes!(documents::update_canvas))
+        .routes(routes!(documents::undo))
+        .routes(routes!(documents::redo))
+        .routes(routes!(documents::revisions))
+        .routes(routes!(documents::svg))
+        .routes(routes!(documents::render_document))
+        .routes(routes!(documents::render_stateless))
+        .routes(routes!(documents::save))
+        .routes(routes!(documents::font))
+        .routes(routes!(assets::list))
+        .routes(routes!(assets::file))
+        .routes(routes!(assets::delete))
         .routes(routes!(folders::list, folders::create))
         .routes(routes!(folders::update, folders::delete))
         .routes(routes!(tags::list, tags::create))
@@ -155,6 +185,7 @@ fn api() -> OpenApiRouter<AppState> {
     // Uploads get a bigger body limit than the 2 MB default for JSON.
     let uploads = OpenApiRouter::new()
         .routes(routes!(memes::upload))
+        .routes(routes!(assets::upload))
         .layer(axum::extract::DefaultBodyLimit::max(200 * 1024 * 1024));
     let v1 = v1.merge(uploads);
     OpenApiRouter::with_openapi(ApiDoc::openapi())

@@ -27,6 +27,8 @@ pub struct Library {
     pub root: PathBuf,
     trash: PathBuf,
     thumbs: PathBuf,
+    /// Images used by documents that aren't memes (`assets` table).
+    pub assets: PathBuf,
     db: SqlitePool,
     lock: Mutex<()>,
     /// Notified when jobs are queued (the worker in `jobs` waits on it).
@@ -108,11 +110,12 @@ impl Library {
             root: data_dir.join("library"),
             trash: data_dir.join(".memeity/trash"),
             thumbs: data_dir.join(".memeity/thumbs"),
+            assets: data_dir.join(".memeity/assets"),
             db,
             lock: Mutex::new(()),
             wake: Notify::new(),
         };
-        for dir in [&lib.root, &lib.trash, &lib.thumbs] {
+        for dir in [&lib.root, &lib.trash, &lib.thumbs, &lib.assets] {
             tokio::fs::create_dir_all(dir).await?;
         }
         Ok(lib)
@@ -426,6 +429,54 @@ impl Library {
             self.purge_locked(m).await?;
         }
         Ok(rows.len() as u64)
+    }
+
+    /// Replaces the file of a meme that the editor produced (saving a document again). Only
+    /// for memes a document made: originals are never rewritten (CLAUDE.md). Its text is read
+    /// again unless it was corrected by hand.
+    pub async fn replace_edit(&self, id: &str, bytes: Vec<u8>) -> ApiResult<()> {
+        let (mime, width, height) = probe(&bytes)?;
+        let hash = hash(&bytes);
+        {
+            let _g = self.lock.lock().await;
+            let m = self.live_meme(id).await?;
+            if m.hash == hash {
+                return Ok(());
+            }
+            let other: Option<String> = sqlx::query_scalar("SELECT id FROM memes WHERE hash = ? AND id != ?")
+                .bind(&hash)
+                .bind(id)
+                .fetch_optional(&self.db)
+                .await?;
+            if other.is_some() {
+                return Err(ApiError::conflict("Another meme already has exactly this image."));
+            }
+            if mime != m.mime {
+                return Err(ApiError::conflict(
+                    "The new image has a different format than the saved one.",
+                ));
+            }
+            let path = self.file_path(&m).await?;
+            let tmp = path.with_file_name(format!("{TMP_PREFIX}{}", hex::encode(rand::random::<[u8; 6]>())));
+            tokio::fs::write(&tmp, &bytes).await.map_err(io)?;
+            tokio::fs::rename(&tmp, &path).await.map_err(io)?;
+            let mtime = mtime_of(&tokio::fs::metadata(&path).await.map_err(io)?);
+            sqlx::query(
+                "UPDATE memes SET hash = ?, width = ?, height = ?, size = ?, mtime = ?, updated_at = ?,
+                 ocr_state = CASE WHEN ocr_state = 'manual' THEN 'manual' ELSE 'pending' END WHERE id = ?",
+            )
+            .bind(&hash)
+            .bind(width as i64)
+            .bind(height as i64)
+            .bind(bytes.len() as i64)
+            .bind(mtime)
+            .bind(now())
+            .bind(id)
+            .execute(&self.db)
+            .await?;
+            thumbs::remove(&self.thumbs, &m.hash).await;
+        }
+        self.queue_ocr(Some(id)).await
     }
 
     pub async fn thumbnail(&self, m: &MemeRow, width: u32) -> ApiResult<(Vec<u8>, &'static str)> {

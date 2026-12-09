@@ -46,6 +46,13 @@
 		goto(`/?folder=${data.id}`);
 	}
 
+	async function newMeme() {
+		nav();
+		const { data, error } = await api.POST('/api/v1/documents', { body: { width: 1080, height: 1080 } });
+		if (error || !data) return lib.toast(errorText(error));
+		goto(`/edit/${data.id}`);
+	}
+
 	async function logout() {
 		await api.POST('/api/v1/auth/logout');
 		goto('/login');
@@ -86,6 +93,9 @@
 			<a class="nav-item m3-layer" class:active={isActive('fav', '1')} href="/?fav=1" onclick={nav}>
 				<Icon icon={icons.star} /><span class="label">Favorites</span>
 			</a>
+			<button class="nav-item m3-layer" onclick={newMeme}>
+				<Icon icon={icons.newImage} /><span class="label">New meme</span>
+			</button>
 
 			<div class="section">
 				<span class="title-small">Folders</span>

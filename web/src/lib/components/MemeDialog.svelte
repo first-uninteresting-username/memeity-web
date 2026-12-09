@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { api, errorText } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
+	import { goto } from '$app/navigation';
+	import { editMeme } from '#lib/editor.svelte.js';
 	import { icons } from '#lib/icons.js';
 	import { lib, type Meme } from '#lib/library.svelte.js';
 	import {
@@ -117,6 +119,13 @@
 		ondelete();
 	}
 
+	async function edit() {
+		const id = await editMeme(meme);
+		if (!id) return;
+		dialog.close();
+		goto(`/edit/${id}`);
+	}
+
 	const folderOptions = $derived([
 		{ text: 'Library (top level)', value: '' },
 		...lib.folders.map((f) => ({ text: f.path, value: f.id }))
@@ -135,7 +144,10 @@
 			<div class="row">
 				<h2 id="meme-title" class="visually-hidden">{meme.title}</h2>
 				<Button variant="filled" iconType="left" onclick={() => lib.copy(meme)}><Icon icon={icons.copy} />Copy</Button>
-				<Button variant="text" iconType="left" href={meme.file_url} download={meme.file_name}><Icon icon={icons.download} />Download</Button>
+				<Button variant="tonal" iconType="left" onclick={edit}><Icon icon={icons.edit} />Edit</Button>
+				<Button variant="text" iconType="full" href={meme.file_url} download={meme.file_name} aria-label="Download" title="Download"
+					><Icon icon={icons.download} /></Button
+				>
 				<span class="spacer"></span>
 				<Button
 					variant={meme.favorite ? 'tonal' : 'text'}

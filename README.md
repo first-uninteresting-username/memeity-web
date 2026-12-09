@@ -7,7 +7,7 @@ filename, text in the image (OCR) or what they show, tag them, and edit them wit
 layer-based editor (including raw SVG layers). Everything runs on the server behind a
 documented API, so you can build your own frontend or let agents use it.
 
-Status: M3 (library, search, OCR). See [PLAN.md](PLAN.md).
+Status: M4 (library, search, OCR, layer editor). See [PLAN.md](PLAN.md).
 
 ## Run
 
@@ -26,6 +26,7 @@ Then open http://localhost:8080. API docs: `/api/docs`. Agent guide: [docs/agent
 | `PORT` | `8080` | |
 | `MEMEITY_MODELS` | `./models` (`/app/models` in the image) | OCR models. |
 | `MEMEITY_OCR_THREADS` | `1` | CPU threads for OCR. |
+| `MEMEITY_FONTS` | `./assets/fonts` (`/app/fonts` in the image) | Editor fonts (Anton, Noto Emoji). |
 
 ## Develop
 

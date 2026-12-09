@@ -10,6 +10,149 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/api/v1/assets": {
+      "get": {
+        "tags": [
+          "editor"
+        ],
+        "summary": "All assets, newest first.",
+        "operationId": "list_assets",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Asset"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "editor"
+        ],
+        "summary": "Upload images for use in documents. An image that is already an asset returns the\nexisting one.",
+        "operationId": "upload_assets",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/AssetForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Asset"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assets/{id}": {
+      "delete": {
+        "tags": [
+          "editor"
+        ],
+        "summary": "Delete an asset. Documents that use it show nothing in its place.",
+        "operationId": "delete_asset",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assets/{id}/file": {
+      "get": {
+        "tags": [
+          "editor"
+        ],
+        "summary": "An asset's image file.",
+        "operationId": "get_asset_file",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The image",
+            "content": {
+              "image/png": {},
+              "image/jpeg": {},
+              "image/webp": {}
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/login": {
       "post": {
         "tags": [
@@ -238,6 +381,997 @@
         }
       }
     },
+    "/api/v1/documents": {
+      "get": {
+        "tags": [
+          "editor"
+        ],
+        "summary": "List documents.",
+        "operationId": "list_documents",
+        "parameters": [
+          {
+            "name": "meme_id",
+            "in": "query",
+            "description": "Only documents started from this meme, or that produced it.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Page size, 1–200 (default 50).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentPage"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "editor"
+        ],
+        "summary": "Create a document.",
+        "operationId": "create_document",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateDocument"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/documents/{id}": {
+      "get": {
+        "tags": [
+          "editor"
+        ],
+        "summary": "Get a document. The `ETag` is its revision.",
+        "operationId": "get_document",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "editor"
+        ],
+        "summary": "Replace the whole content (canvas and layers) as one change.",
+        "operationId": "replace_document",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The revision you edited",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Content"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale revision",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "editor"
+        ],
+        "summary": "Delete a document and its history. Memes it produced stay.",
+        "operationId": "delete_document",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "editor"
+        ],
+        "summary": "Rename a document (not a revision).",
+        "operationId": "update_document",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/documents/{id}/canvas": {
+      "patch": {
+        "tags": [
+          "editor"
+        ],
+        "summary": "Crop, resize, rotate or recolor the canvas.",
+        "operationId": "update_canvas",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CanvasPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/documents/{id}/layers": {
+      "post": {
+        "tags": [
+          "editor"
+        ],
+        "summary": "Add a layer of any type. Omitted fields get defaults: text spans the canvas near the top,\nan image fits the canvas, a drawing covers it.",
+        "operationId": "add_layer",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "index",
+            "in": "query",
+            "description": "Position in the stack (0 = bottom). Default: on top.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Layer"
+              },
+              "examples": {
+                "image": {
+                  "value": {
+                    "source": {
+                      "meme": "m_8c1b2a3d4e5f6071"
+                    },
+                    "type": "image"
+                  }
+                },
+                "shape": {
+                  "value": {
+                    "shape": "arrow",
+                    "stroke": "#e11d48",
+                    "transform": {
+                      "height": 60,
+                      "rotation": -20,
+                      "width": 400,
+                      "x": 100,
+                      "y": 300
+                    },
+                    "type": "shape"
+                  }
+                },
+                "svg": {
+                  "value": {
+                    "markup": "<svg viewBox='0 0 100 100'><circle cx='50' cy='50' r='40' fill='#22c55e'/></svg>",
+                    "type": "svg"
+                  }
+                },
+                "text": {
+                  "value": {
+                    "text": "When the API works on the first try",
+                    "type": "text"
+                  }
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LayerAdded"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/documents/{id}/layers/{layer_id}": {
+      "delete": {
+        "tags": [
+          "editor"
+        ],
+        "summary": "Remove a layer.",
+        "operationId": "delete_layer",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "layer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "editor"
+        ],
+        "summary": "Change a layer with a JSON merge patch (RFC 7396): send only the fields to change, e.g.\n`{\"text\": \"new caption\"}` or `{\"transform\": {\"x\": 10}}`. `null` resets a field to its\ndefault. The type and id can't change.",
+        "operationId": "update_layer",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "layer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "size": 110,
+                "text": "WHEN THE TESTS PASS"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/documents/{id}/layers/{layer_id}/move": {
+      "post": {
+        "tags": [
+          "editor"
+        ],
+        "summary": "Move a layer up or down the stack.",
+        "operationId": "move_layer",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "layer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveLayer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/documents/{id}/redo": {
+      "post": {
+        "tags": [
+          "editor"
+        ],
+        "summary": "Redo the last undone change.",
+        "operationId": "redo",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Nothing to redo, or stale",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/documents/{id}/render": {
+      "get": {
+        "tags": [
+          "editor"
+        ],
+        "summary": "Render the document to an image.",
+        "operationId": "render_document",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "description": "Default `png`.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Format"
+            }
+          },
+          {
+            "name": "scale",
+            "in": "query",
+            "description": "Size multiplier, 0.05–4 (default 1).",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "format": "float"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The image",
+            "content": {
+              "image/png": {},
+              "image/webp": {},
+              "image/jpeg": {}
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/documents/{id}/revisions": {
+      "get": {
+        "tags": [
+          "editor"
+        ],
+        "summary": "The document's history.",
+        "operationId": "list_revisions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionList"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/documents/{id}/save": {
+      "post": {
+        "tags": [
+          "editor"
+        ],
+        "summary": "Render the document into the library as a meme (lossless WebP). The first save creates\na meme; later saves update that meme's file. The original meme is never changed, and the\ndocument is kept so the meme stays editable.",
+        "operationId": "save_document",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Optional",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Saved"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/documents/{id}/svg": {
+      "get": {
+        "tags": [
+          "editor"
+        ],
+        "summary": "The compiled SVG: what the editor previews and what renders export. Images refer to\n`/api/v1/memes/{id}/file`; fonts come from `/api/v1/fonts/…` via `@font-face`.",
+        "operationId": "get_document_svg",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SVG",
+            "content": {
+              "image/svg+xml": {}
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/documents/{id}/undo": {
+      "post": {
+        "tags": [
+          "editor"
+        ],
+        "summary": "Undo the last change.",
+        "operationId": "undo",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Nothing to undo, or stale",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/folders": {
       "get": {
         "tags": [
@@ -392,6 +1526,42 @@
             }
           },
           "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/fonts/{name}": {
+      "get": {
+        "tags": [
+          "editor"
+        ],
+        "summary": "The bundled fonts, for `@font-face` in the SVG preview: `Anton-Regular.ttf` (text) and\n`NotoEmoji.ttf` (emoji fallback).",
+        "operationId": "get_font",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The font",
+            "content": {
+              "font/ttf": {}
+            }
+          },
+          "404": {
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1058,6 +2228,44 @@
         }
       }
     },
+    "/api/v1/render": {
+      "post": {
+        "tags": [
+          "editor"
+        ],
+        "summary": "Render a document given in the request (nothing is stored).",
+        "operationId": "render",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The image",
+            "content": {
+              "image/png": {},
+              "image/webp": {},
+              "image/jpeg": {}
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/settings": {
       "get": {
         "tags": [
@@ -1418,6 +2626,14 @@
   },
   "components": {
     "schemas": {
+      "Align": {
+        "type": "string",
+        "enum": [
+          "left",
+          "center",
+          "right"
+        ]
+      },
       "ApiToken": {
         "type": "object",
         "description": "A long-lived API token (the secret is never shown again).",
@@ -1447,6 +2663,71 @@
           "name": {
             "type": "string",
             "example": "laptop scripts"
+          }
+        }
+      },
+      "Asset": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "mime",
+          "width",
+          "height",
+          "size",
+          "created_at",
+          "file_url"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "file_url": {
+            "type": "string",
+            "description": "Use as an image layer's source: `{\"asset\": \"<id>\"}`.",
+            "example": "/api/v1/assets/a_1a2b3c4d5e6f7081/file"
+          },
+          "height": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "id": {
+            "type": "string",
+            "example": "a_1a2b3c4d5e6f7081"
+          },
+          "mime": {
+            "type": "string",
+            "example": "image/png"
+          },
+          "name": {
+            "type": "string",
+            "example": "sunglasses"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "width": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "AssetForm": {
+        "type": "object",
+        "description": "Multipart form for asset uploads.",
+        "required": [
+          "file"
+        ],
+        "properties": {
+          "file": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "binary"
+            },
+            "description": "One or more images (PNG, JPEG, WebP). The file name becomes the asset's name."
           }
         }
       },
@@ -1611,6 +2892,116 @@
           }
         }
       },
+      "Canvas": {
+        "type": "object",
+        "description": "What the editor draws on.",
+        "required": [
+          "width",
+          "height"
+        ],
+        "properties": {
+          "background": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "CSS color, or `null` for transparent.",
+            "example": "#ffffff"
+          },
+          "height": {
+            "type": "integer",
+            "format": "int32",
+            "example": 1200,
+            "maximum": 8192,
+            "minimum": 1
+          },
+          "rotation": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Clockwise rotation of the whole result: 0, 90, 180 or 270. The output is\n`height × width` for 90 and 270.",
+            "minimum": 0
+          },
+          "width": {
+            "type": "integer",
+            "format": "int32",
+            "example": 1080,
+            "maximum": 8192,
+            "minimum": 1
+          }
+        }
+      },
+      "CanvasPatch": {
+        "type": "object",
+        "properties": {
+          "background": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "extend": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Extend",
+                "description": "Applied first. Crop with negative values."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "height": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "rotation": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "0, 90, 180 or 270 (clockwise, of the whole result).",
+            "minimum": 0
+          },
+          "width": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Set the size directly (layers stay where they are).",
+            "minimum": 0
+          }
+        },
+        "example": {
+          "background": "#ffffff",
+          "extend": {
+            "top": 220
+          }
+        }
+      },
+      "Content": {
+        "type": "object",
+        "description": "A document's content: what `PUT /documents/{id}` and `POST /render` take.",
+        "required": [
+          "canvas"
+        ],
+        "properties": {
+          "canvas": {
+            "$ref": "#/components/schemas/Canvas"
+          },
+          "layers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Layer"
+            }
+          }
+        }
+      },
       "Copied": {
         "type": "object",
         "required": [
@@ -1621,6 +3012,56 @@
             "type": "integer",
             "format": "int64"
           }
+        }
+      },
+      "CreateDocument": {
+        "type": "object",
+        "description": "How to start a document: from a meme, from an empty canvas, or from full content.",
+        "properties": {
+          "background": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Canvas color for an empty canvas (default white)."
+          },
+          "base_meme_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Start from this meme: the canvas gets its size and it becomes the bottom layer."
+          },
+          "height": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "layers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Layer"
+            },
+            "description": "Layers to start with (on top of the base meme, if any)."
+          },
+          "title": {
+            "type": "string"
+          },
+          "width": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Empty canvas size (default 1080×1080 without a base meme).",
+            "minimum": 0
+          }
+        },
+        "example": {
+          "base_meme_id": "m_8c1b2a3d4e5f6071"
         }
       },
       "CreateToken": {
@@ -1655,6 +3096,233 @@
             }
           }
         ]
+      },
+      "Document": {
+        "type": "object",
+        "description": "A layered document: a canvas and layers, bottom to top.",
+        "required": [
+          "id",
+          "title",
+          "revision",
+          "can_undo",
+          "can_redo",
+          "canvas",
+          "layers",
+          "created_at",
+          "updated_at",
+          "svg_url",
+          "render_url"
+        ],
+        "properties": {
+          "base_meme_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The meme it was started from."
+          },
+          "can_redo": {
+            "type": "boolean"
+          },
+          "can_undo": {
+            "type": "boolean"
+          },
+          "canvas": {
+            "$ref": "#/components/schemas/Canvas"
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "id": {
+            "type": "string",
+            "example": "d_5e6f7a8b9c0d1e2f"
+          },
+          "layers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Layer"
+            }
+          },
+          "meme_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The meme that saving produced (saving again updates it)."
+          },
+          "render_url": {
+            "type": "string",
+            "description": "A rendered image (`?format=png|webp|jpeg&scale=`).",
+            "example": "/api/v1/documents/d_5e6f7a8b9c0d1e2f/render"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Increases with every change; send it back as `If-Match` to avoid overwriting newer\nchanges. Undo/redo move it back and forth.",
+            "example": 7
+          },
+          "svg_url": {
+            "type": "string",
+            "description": "The compiled SVG (what the editor previews).",
+            "example": "/api/v1/documents/d_5e6f7a8b9c0d1e2f/svg"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "DocumentPage": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentSummary"
+            },
+            "description": "Most recently changed first."
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "DocumentPatch": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "DocumentSummary": {
+        "type": "object",
+        "description": "A document without its layers.",
+        "required": [
+          "id",
+          "title",
+          "revision",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "base_meme_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "id": {
+            "type": "string"
+          },
+          "meme_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "DrawingLayer": {
+        "type": "object",
+        "properties": {
+          "erase": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EraseStroke"
+            },
+            "description": "Eraser strokes: they cut through this layer's strokes only."
+          },
+          "strokes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Stroke"
+            }
+          },
+          "view": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "number",
+              "format": "double"
+            },
+            "description": "The coordinate space of the points, `[width, height]`; scaled to the box. Defaults to\nthe box size when the layer is created."
+          }
+        }
+      },
+      "EraseStroke": {
+        "type": "object",
+        "required": [
+          "points"
+        ],
+        "properties": {
+          "points": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "double"
+              }
+            }
+          },
+          "width": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "Extend": {
+        "type": "object",
+        "description": "Grow (positive) or crop (negative) the canvas on each side; layers keep their place on\nthe picture. Adding a caption bar is `{\"top\": 200}`.",
+        "properties": {
+          "bottom": {
+            "type": "number",
+            "format": "double"
+          },
+          "left": {
+            "type": "number",
+            "format": "double"
+          },
+          "right": {
+            "type": "number",
+            "format": "double"
+          },
+          "top": {
+            "type": "number",
+            "format": "double"
+          }
+        }
       },
       "FileFormat": {
         "type": "string",
@@ -1731,6 +3399,14 @@
           }
         }
       },
+      "Format": {
+        "type": "string",
+        "enum": [
+          "png",
+          "webp",
+          "jpeg"
+        ]
+      },
       "Health": {
         "type": "object",
         "required": [
@@ -1742,6 +3418,48 @@
             "example": "ok"
           }
         }
+      },
+      "ImageLayer": {
+        "type": "object",
+        "required": [
+          "source"
+        ],
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/ImageSource"
+          }
+        }
+      },
+      "ImageSource": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "A meme in the library.",
+            "required": [
+              "meme"
+            ],
+            "properties": {
+              "meme": {
+                "type": "string",
+                "example": "m_8c1b2a3d4e5f6071"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "An uploaded asset (`POST /assets`).",
+            "required": [
+              "asset"
+            ],
+            "properties": {
+              "asset": {
+                "type": "string",
+                "example": "a_1a2b3c4d5e6f7081"
+              }
+            }
+          }
+        ],
+        "description": "Where an image layer's pixels come from."
       },
       "Info": {
         "type": "object",
@@ -1879,6 +3597,186 @@
           "failed"
         ]
       },
+      "Layer": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/LayerKind"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Assigned by the server when omitted.",
+                "example": "l_3f2a1b0c"
+              },
+              "locked": {
+                "type": "boolean",
+                "description": "The editor won't select or move a locked layer (the API still changes it)."
+              },
+              "name": {
+                "type": "string",
+                "description": "Shown in the layer list."
+              },
+              "opacity": {
+                "type": "number",
+                "format": "double",
+                "description": "0 to 1."
+              },
+              "transform": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Transform",
+                    "description": "Defaults depend on the kind (e.g. a new image fills the canvas)."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "visible": {
+                "type": "boolean"
+              }
+            }
+          }
+        ],
+        "description": "One layer. `type` picks the kind; the other fields are common to all kinds."
+      },
+      "LayerAdded": {
+        "type": "object",
+        "required": [
+          "layer",
+          "document"
+        ],
+        "properties": {
+          "document": {
+            "$ref": "#/components/schemas/Document"
+          },
+          "layer": {
+            "$ref": "#/components/schemas/Layer",
+            "description": "The new layer as stored (with its id and box)."
+          }
+        }
+      },
+      "LayerKind": {
+        "oneOf": [
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ImageLayer",
+                "description": "A bitmap: a meme from the library or an uploaded asset, stretched to the box."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "image"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "A bitmap: a meme from the library or an uploaded asset, stretched to the box."
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TextLayer",
+                "description": "A caption. Lines wrap to the box width; the server sets the box height."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "text"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "A caption. Lines wrap to the box width; the server sets the box height."
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ShapeLayer",
+                "description": "A rectangle, ellipse, line or arrow filling the box. Lines and arrows run left to\nright through the middle of the box; rotate the layer to point them elsewhere."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "shape"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "A rectangle, ellipse, line or arrow filling the box. Lines and arrows run left to\nright through the middle of the box; rotate the layer to point them elsewhere."
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DrawingLayer",
+                "description": "Freehand strokes. The eraser only removes this layer's own strokes."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "drawing"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "Freehand strokes. The eraser only removes this layer's own strokes."
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SvgLayer",
+                "description": "Raw SVG markup, sanitized on write (no scripts, event handlers, foreignObject or\nexternal references)."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "svg"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "Raw SVG markup, sanitized on write (no scripts, event handlers, foreignObject or\nexternal references)."
+          }
+        ]
+      },
       "Meme": {
         "type": "object",
         "description": "A meme: an image file in the library plus its metadata.",
@@ -1907,6 +3805,13 @@
             "type": "integer",
             "format": "int64",
             "description": "Unix seconds."
+          },
+          "document_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The editor document this meme was saved from (open it to keep editing)."
           },
           "favorite": {
             "type": "boolean"
@@ -2086,6 +3991,19 @@
           }
         }
       },
+      "MoveLayer": {
+        "type": "object",
+        "required": [
+          "index"
+        ],
+        "properties": {
+          "index": {
+            "type": "integer",
+            "description": "New position in the stack (0 = bottom).",
+            "minimum": 0
+          }
+        }
+      },
       "NewFolder": {
         "type": "object",
         "required": [
@@ -2191,6 +4109,128 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          }
+        }
+      },
+      "RenderRequest": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Content"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "format": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Format"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "scale": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "format": "float"
+              }
+            }
+          }
+        ],
+        "description": "Content to render without storing it.",
+        "example": {
+          "canvas": {
+            "background": "#1e1b4b",
+            "height": 400,
+            "width": 800
+          },
+          "format": "png",
+          "layers": [
+            {
+              "fill": "#facc15",
+              "text": "Rendered without saving anything",
+              "type": "text"
+            }
+          ]
+        }
+      },
+      "Revision": {
+        "type": "object",
+        "required": [
+          "revision",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "RevisionList": {
+        "type": "object",
+        "required": [
+          "current",
+          "items"
+        ],
+        "properties": {
+          "current": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The current revision (undo/redo move it)."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Revision"
+            },
+            "description": "Oldest first. Revisions after `current` can be redone."
+          }
+        }
+      },
+      "SaveRequest": {
+        "type": "object",
+        "properties": {
+          "as_new": {
+            "type": "boolean",
+            "description": "Make a new meme even if this document already produced one."
+          },
+          "folder_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Folder of a new meme. Default: the base meme's folder."
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Title of a new meme. Default: the document's title, else the base meme's."
+          }
+        }
+      },
+      "Saved": {
+        "type": "object",
+        "required": [
+          "meme",
+          "created"
+        ],
+        "properties": {
+          "created": {
+            "type": "boolean",
+            "description": "False when an earlier save's meme was updated, or the library already had exactly this\nimage (then `meme` is that one)."
+          },
+          "meme": {
+            "$ref": "#/components/schemas/Meme"
           }
         }
       },
@@ -2326,6 +4366,50 @@
           }
         }
       },
+      "Shape": {
+        "type": "string",
+        "enum": [
+          "rect",
+          "ellipse",
+          "line",
+          "arrow"
+        ]
+      },
+      "ShapeLayer": {
+        "type": "object",
+        "required": [
+          "shape"
+        ],
+        "properties": {
+          "corner_radius": {
+            "type": "number",
+            "format": "double",
+            "description": "Rounded corners for rectangles."
+          },
+          "fill": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`null` for no fill (lines and arrows have none).",
+            "example": "#facc15"
+          },
+          "shape": {
+            "$ref": "#/components/schemas/Shape"
+          },
+          "stroke": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "#000000"
+          },
+          "stroke_width": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
       "Sort": {
         "type": "string",
         "enum": [
@@ -2335,6 +4419,55 @@
           "most_copied",
           "title"
         ]
+      },
+      "Stroke": {
+        "type": "object",
+        "required": [
+          "points"
+        ],
+        "properties": {
+          "color": {
+            "type": "string"
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "double"
+              }
+            },
+            "description": "`[[x, y], …]` in `view` coordinates.",
+            "example": [
+              [
+                10,
+                10
+              ],
+              [
+                200,
+                80
+              ]
+            ]
+          },
+          "width": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "SvgLayer": {
+        "type": "object",
+        "required": [
+          "markup"
+        ],
+        "properties": {
+          "markup": {
+            "type": "string",
+            "description": "A complete `<svg>` element. It is scaled into the box using its `viewBox`.",
+            "example": "<svg viewBox='0 0 100 100'><circle cx='50' cy='50' r='40' fill='red'/></svg>"
+          }
+        }
       },
       "Tag": {
         "type": "object",
@@ -2400,6 +4533,89 @@
           "name": {
             "type": "string",
             "example": "reaction"
+          }
+        }
+      },
+      "TextLayer": {
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "align": {
+            "$ref": "#/components/schemas/Align"
+          },
+          "fill": {
+            "type": "string",
+            "example": "#ffffff"
+          },
+          "line_height": {
+            "type": "number",
+            "format": "double",
+            "description": "Line height as a multiple of `size`."
+          },
+          "size": {
+            "type": "number",
+            "format": "double",
+            "description": "Font size in canvas pixels.",
+            "example": 96
+          },
+          "stroke": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Outline color, drawn under the fill; `null` for none.",
+            "example": "#000000"
+          },
+          "stroke_width": {
+            "type": "number",
+            "format": "double",
+            "description": "Outline width as a fraction of `size` (the classic meme look is about 0.08)."
+          },
+          "text": {
+            "type": "string",
+            "example": "WHEN THE API WORKS"
+          },
+          "uppercase": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Transform": {
+        "type": "object",
+        "description": "A layer's box in canvas pixels. Content is scaled into it; `rotation` (degrees,\nclockwise) turns it around its center.",
+        "required": [
+          "x",
+          "y",
+          "width",
+          "height"
+        ],
+        "properties": {
+          "height": {
+            "type": "number",
+            "format": "double",
+            "description": "For text layers the server sets this from the wrapped lines.",
+            "example": 200
+          },
+          "rotation": {
+            "type": "number",
+            "format": "double"
+          },
+          "width": {
+            "type": "number",
+            "format": "double",
+            "example": 1000
+          },
+          "x": {
+            "type": "number",
+            "format": "double",
+            "example": 40
+          },
+          "y": {
+            "type": "number",
+            "format": "double",
+            "example": 40
           }
         }
       },
@@ -2540,6 +4756,10 @@
     {
       "name": "jobs",
       "description": "Background work: OCR"
+    },
+    {
+      "name": "editor",
+      "description": "Layered documents: edit, render, save as memes"
     },
     {
       "name": "settings",
