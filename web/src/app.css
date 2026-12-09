@@ -132,3 +132,122 @@ body {
 	color: var(--md-sys-color-on-error-container);
 	font-size: 14px;
 }
+
+/* M3 standard icon button */
+.icon-btn {
+	display: inline-grid;
+	place-items: center;
+	width: 40px;
+	height: 40px;
+	flex-shrink: 0;
+	border: 0;
+	border-radius: 50%;
+	background: transparent;
+	color: var(--md-sys-color-on-surface-variant);
+	cursor: pointer;
+	position: relative;
+	overflow: hidden;
+}
+.icon-btn:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+.icon-btn:focus-visible { outline: 3px solid var(--md-sys-color-primary); outline-offset: 1px; }
+.icon-btn.selected { color: var(--md-sys-color-primary); }
+
+/* M3 tonal button */
+.btn-tonal { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+.btn-outlined { background: transparent; color: var(--md-sys-color-primary); border: 1px solid var(--md-sys-color-outline); }
+
+/* M3 small top app bar */
+.top-bar {
+	position: sticky;
+	top: 0;
+	z-index: 10;
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	min-height: 64px;
+	padding: 8px 8px 8px 4px;
+	background: var(--md-sys-color-surface);
+}
+@media (min-width: 840px) {
+	.top-bar .menu-btn { display: none; }
+	.top-bar { padding-left: 16px; }
+}
+
+/* M3 filter / input chips */
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: 32px;
+	padding: 0 12px;
+	border: 1px solid var(--md-sys-color-outline-variant);
+	border-radius: var(--md-sys-shape-corner-small);
+	background: transparent;
+	color: var(--md-sys-color-on-surface-variant);
+	font: inherit;
+	font-size: 14px;
+	font-weight: 500;
+	cursor: pointer;
+}
+.chip.selected {
+	border-color: transparent;
+	background: var(--md-sys-color-secondary-container);
+	color: var(--md-sys-color-on-secondary-container);
+}
+.chip .dot { width: 10px; height: 10px; border-radius: 50%; }
+
+/* Native selects styled as M3 outlined fields */
+.select {
+	height: 40px;
+	padding: 0 12px;
+	border: 1px solid var(--md-sys-color-outline);
+	border-radius: var(--md-sys-shape-corner-small);
+	background: var(--md-sys-color-surface);
+	color: var(--md-sys-color-on-surface);
+	font: inherit;
+	font-size: 14px;
+}
+
+.field textarea {
+	min-height: 96px;
+	padding: 12px 16px;
+	border: 1px solid var(--md-sys-color-outline);
+	border-radius: var(--md-sys-shape-corner-small);
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	resize: vertical;
+}
+.field textarea:focus { outline: none; border: 2px solid var(--md-sys-color-primary); padding: 11px 15px; }
+
+/* M3 FAB */
+.fab {
+	position: fixed;
+	right: 16px;
+	bottom: 16px;
+	z-index: 20;
+	display: inline-flex;
+	align-items: center;
+	gap: 12px;
+	height: 56px;
+	padding: 0 20px 0 16px;
+	border: 0;
+	border-radius: var(--md-sys-shape-corner-large);
+	background: var(--md-sys-color-primary-container);
+	color: var(--md-sys-color-on-primary-container);
+	font: inherit;
+	font-size: 14px;
+	font-weight: 500;
+	box-shadow: 0 1px 3px rgb(0 0 0 / 0.3), 0 4px 8px 3px rgb(0 0 0 / 0.15);
+	cursor: pointer;
+}
+
+.visually-hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	white-space: nowrap;
+}

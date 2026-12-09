@@ -1,79 +1,10 @@
+mod common;
+
 use axum::Router;
-use axum::body::Body;
-use axum::http::{Method, Request, StatusCode, header};
-use http_body_util::BodyExt;
-use memeity_server::{AppState, app, config::Config};
+use axum::http::{Method, StatusCode, header};
+use common::*;
+use memeity_server::{AppState, app};
 use serde_json::{Value, json};
-use tower::ServiceExt;
-
-const PASSWORD: &str = "correct horse battery";
-
-struct Instance {
-    app: Router,
-    state: AppState,
-    _dir: tempfile::TempDir,
-}
-
-async fn instance(password: Option<&str>) -> Instance {
-    let dir = tempfile::tempdir().unwrap();
-    std::fs::create_dir_all(dir.path().join("web")).unwrap();
-    std::fs::write(dir.path().join("web/200.html"), "<!doctype html>spa").unwrap();
-    let config = Config {
-        data_dir: dir.path().join("data"),
-        web_dir: dir.path().join("web"),
-        password: password.map(Into::into),
-        public_url: None,
-        port: 0,
-    };
-    let state = AppState::new(config).await.unwrap();
-    Instance {
-        app: app(state.clone()),
-        state,
-        _dir: dir,
-    }
-}
-
-struct Res {
-    status: StatusCode,
-    headers: axum::http::HeaderMap,
-    body: Value,
-    text: String,
-}
-
-async fn call(
-    app: &Router,
-    method: Method,
-    uri: &str,
-    auth: Option<(&str, &str)>,
-    body: Option<Value>,
-) -> Res {
-    let mut req = Request::builder().method(method).uri(uri);
-    if let Some((name, value)) = auth {
-        req = req.header(name, value);
-    }
-    let req = match body {
-        Some(b) => req
-            .header(header::CONTENT_TYPE, "application/json")
-            .body(Body::from(b.to_string())),
-        None => req.body(Body::empty()),
-    }
-    .unwrap();
-    let res = app.clone().oneshot(req).await.unwrap();
-    let status = res.status();
-    let headers = res.headers().clone();
-    let bytes = res.into_body().collect().await.unwrap().to_bytes();
-    let text = String::from_utf8_lossy(&bytes).to_string();
-    Res {
-        status,
-        headers,
-        body: serde_json::from_str(&text).unwrap_or(Value::Null),
-        text,
-    }
-}
-
-fn bearer(token: &str) -> String {
-    format!("Bearer {token}")
-}
 
 async fn login(app: &Router) -> String {
     let res = call(
@@ -424,4 +355,44 @@ fn openapi_spec_is_committed() {
         committed == generated,
         "docs/openapi.json is out of date: run UPDATE_OPENAPI=1 cargo test -p memeity-server --test api openapi_spec_is_committed"
     );
+}
+
+/// Every `$ref` in the spec points at a schema that exists (generated clients need this).
+#[test]
+fn openapi_refs_resolve() {
+    let spec: Value = serde_json::from_str(&memeity_server::openapi_json()).unwrap();
+    let schemas = spec["components"]["schemas"].as_object().unwrap();
+    fn walk(v: &Value, out: &mut Vec<String>) {
+        match v {
+            Value::Object(m) => {
+                if let Some(Value::String(r)) = m.get("$ref") {
+                    out.push(r.clone());
+                }
+                m.values().for_each(|x| walk(x, out));
+            }
+            Value::Array(a) => a.iter().for_each(|x| walk(x, out)),
+            _ => {}
+        }
+    }
+    let mut refs = Vec::new();
+    walk(&spec, &mut refs);
+    for r in refs {
+        let name = r
+            .strip_prefix("#/components/schemas/")
+            .unwrap_or_else(|| panic!("unexpected $ref {r}"));
+        assert!(schemas.contains_key(name), "unresolved $ref {r}");
+    }
+}
+
+/// Operation ids are unique (generated clients key types by them).
+#[test]
+fn operation_ids_are_unique() {
+    let spec: Value = serde_json::from_str(&memeity_server::openapi_json()).unwrap();
+    let mut seen = std::collections::HashSet::new();
+    for item in spec["paths"].as_object().unwrap().values() {
+        for op in item.as_object().unwrap().values() {
+            let id = op["operationId"].as_str().unwrap();
+            assert!(seen.insert(id.to_string()), "duplicate operationId {id}");
+        }
+    }
 }

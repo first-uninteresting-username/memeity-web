@@ -238,6 +238,171 @@
         }
       }
     },
+    "/api/v1/folders": {
+      "get": {
+        "tags": [
+          "folders"
+        ],
+        "summary": "All folders, sorted by path (build the tree from `parent_id`).",
+        "operationId": "list_folders",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Folder"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "folders"
+        ],
+        "summary": "Create a folder (and its directory).",
+        "operationId": "create_folder",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewFolder"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Folder"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/folders/{id}": {
+      "delete": {
+        "tags": [
+          "folders"
+        ],
+        "summary": "Delete a folder and its directory.",
+        "operationId": "delete_folder",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "recursive",
+            "in": "query",
+            "description": "Required for a non-empty folder: its memes go to the trash, subfolders are removed.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderDeleted"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not empty",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "folders"
+        ],
+        "summary": "Rename or move a folder with everything in it.",
+        "operationId": "update_folder",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FolderPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Folder"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/info": {
       "get": {
         "tags": [
@@ -251,6 +416,805 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Info"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/library/rescan": {
+      "post": {
+        "tags": [
+          "memes"
+        ],
+        "summary": "Reconcile the database with the library folder now (also runs on its own after changes\non disk and every 10 minutes).",
+        "operationId": "rescan_library",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScanReport"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/memes": {
+      "get": {
+        "tags": [
+          "memes"
+        ],
+        "summary": "List or search memes.",
+        "operationId": "list_memes",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Search: words and \"quoted phrases\" (all must match, substrings of title, tags, OCR\ntext and notes) and `#tag` filters.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "drake \"too slow\" #reaction"
+          },
+          {
+            "name": "folder",
+            "in": "query",
+            "description": "Folder id, or `root`. Omit for the whole library.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "subfolders",
+            "in": "query",
+            "description": "With `folder`: include memes in its subfolders too.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "description": "Only memes with this tag (id). Repeat for several (all must match).",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "favorite",
+            "in": "query",
+            "description": "Only favorites.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Default: `relevance` when searching, else the `default_sort` setting.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Sort"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "From the previous page's `next_cursor`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Page size, 1–200 (default 60).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "memes"
+        ],
+        "summary": "Upload images. Each file is reported separately; one bad file doesn't fail the others.",
+        "operationId": "upload_memes",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UploadResult"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/memes/bulk": {
+      "post": {
+        "tags": [
+          "memes"
+        ],
+        "summary": "Apply one action to many memes.",
+        "operationId": "bulk_update_memes",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/memes/{id}": {
+      "get": {
+        "tags": [
+          "memes"
+        ],
+        "summary": "Get a meme (also works for memes in the trash).",
+        "operationId": "get_meme",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Meme"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "memes"
+        ],
+        "summary": "Move a meme to the trash.",
+        "operationId": "trash_meme",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "In the trash"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "memes"
+        ],
+        "summary": "Update a meme's metadata, title (renames the file) or folder (moves the file).",
+        "operationId": "update_meme",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemePatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Meme"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/memes/{id}/copied": {
+      "post": {
+        "tags": [
+          "memes"
+        ],
+        "summary": "Record that the meme was copied (feeds `sort=most_copied`).",
+        "operationId": "record_copy",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Copied"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/memes/{id}/file": {
+      "get": {
+        "tags": [
+          "memes"
+        ],
+        "summary": "The image file (original bytes, or converted with `format`).",
+        "operationId": "get_meme_file",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "description": "`png` converts the image (browsers can only put PNG on the clipboard). Default: the\nstored file as is.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/FileFormat"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The image",
+            "content": {
+              "image/png": {},
+              "image/jpeg": {},
+              "image/webp": {}
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/memes/{id}/thumb": {
+      "get": {
+        "tags": [
+          "memes"
+        ],
+        "summary": "A thumbnail: JPEG, or PNG when the image has transparency.",
+        "operationId": "get_meme_thumb",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "w",
+            "in": "query",
+            "description": "Maximum width in pixels; rounded up to 160, 320 or 640 (default 320).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The thumbnail",
+            "content": {
+              "image/jpeg": {},
+              "image/png": {}
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settings": {
+      "get": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Instance settings.",
+        "operationId": "get_settings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Change settings.",
+        "operationId": "update_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settings"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tags": {
+      "get": {
+        "tags": [
+          "tags"
+        ],
+        "summary": "All tags, by name.",
+        "operationId": "list_tags",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Tag"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "tags"
+        ],
+        "summary": "Create a tag.",
+        "operationId": "create_tag",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewTag"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tag"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tags/{id}": {
+      "delete": {
+        "tags": [
+          "tags"
+        ],
+        "summary": "Delete a tag (memes keep everything else).",
+        "operationId": "delete_tag",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "tags"
+        ],
+        "summary": "Rename or recolor a tag.",
+        "operationId": "update_tag",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tag"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/trash": {
+      "get": {
+        "tags": [
+          "trash"
+        ],
+        "summary": "Memes in the trash, most recently trashed first.",
+        "operationId": "list_trash",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TrashedMeme"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "trash"
+        ],
+        "summary": "Empty the trash.",
+        "operationId": "empty_trash",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Purged"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/trash/{id}": {
+      "delete": {
+        "tags": [
+          "trash"
+        ],
+        "summary": "Delete a trashed meme for good.",
+        "operationId": "purge_meme",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/trash/{id}/restore": {
+      "post": {
+        "tags": [
+          "trash"
+        ],
+        "summary": "Put a meme back where it was (the root, if its folder is gone).",
+        "operationId": "restore_meme",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Restored"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -319,6 +1283,164 @@
           }
         }
       },
+      "BulkAction": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Move to a folder (`null`: the root).",
+            "required": [
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "move"
+                ]
+              },
+              "folder_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Add tags.",
+            "required": [
+              "tag_ids",
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "tag"
+                ]
+              },
+              "tag_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Remove tags.",
+            "required": [
+              "tag_ids",
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "untag"
+                ]
+              },
+              "tag_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "value",
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "favorite"
+                ]
+              },
+              "value": {
+                "type": "boolean"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Move to the trash.",
+            "required": [
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "trash"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "BulkRequest": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/BulkAction"
+          },
+          {
+            "type": "object",
+            "required": [
+              "ids"
+            ],
+            "properties": {
+              "ids": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        ],
+        "example": {
+          "action": "tag",
+          "ids": [
+            "m_8c1b2a3d4e5f6071"
+          ],
+          "tag_ids": [
+            "t_1f2e3d4c5b6a7980"
+          ]
+        }
+      },
+      "BulkResult": {
+        "type": "object",
+        "required": [
+          "updated"
+        ],
+        "properties": {
+          "updated": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Memes changed.",
+            "minimum": 0
+          }
+        }
+      },
+      "Copied": {
+        "type": "object",
+        "required": [
+          "times_copied"
+        ],
+        "properties": {
+          "times_copied": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "CreateToken": {
         "type": "object",
         "required": [
@@ -351,6 +1473,81 @@
             }
           }
         ]
+      },
+      "FileFormat": {
+        "type": "string",
+        "enum": [
+          "png"
+        ]
+      },
+      "Folder": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "path",
+          "meme_count"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "f_0a1b2c3d4e5f6071"
+          },
+          "meme_count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Live memes directly in this folder."
+          },
+          "name": {
+            "type": "string",
+            "example": "dogs"
+          },
+          "parent_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`null` for top-level folders."
+          },
+          "path": {
+            "type": "string",
+            "description": "Relative to the library, '/'-separated.",
+            "example": "reactions/dogs"
+          }
+        }
+      },
+      "FolderDeleted": {
+        "type": "object",
+        "required": [
+          "trashed"
+        ],
+        "properties": {
+          "trashed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Memes moved to the trash.",
+            "minimum": 0
+          }
+        }
+      },
+      "FolderPatch": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Renames the directory."
+          },
+          "parent_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Moves the directory; `null` moves it to the library root."
+          }
+        }
       },
       "Health": {
         "type": "object",
@@ -392,6 +1589,252 @@
             "type": "string",
             "description": "Server version.",
             "example": "0.1.0"
+          }
+        }
+      },
+      "Meme": {
+        "type": "object",
+        "description": "A meme: an image file in the library plus its metadata.",
+        "required": [
+          "id",
+          "title",
+          "folder_path",
+          "file_name",
+          "tags",
+          "ocr_text",
+          "ocr_state",
+          "notes",
+          "favorite",
+          "times_copied",
+          "width",
+          "height",
+          "size",
+          "mime",
+          "created_at",
+          "updated_at",
+          "file_url",
+          "thumb_url"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Unix seconds."
+          },
+          "favorite": {
+            "type": "boolean"
+          },
+          "file_name": {
+            "type": "string",
+            "description": "File name on disk, inside the folder.",
+            "example": "this is fine.webp"
+          },
+          "file_url": {
+            "type": "string",
+            "example": "/api/v1/memes/m_8c1b2a3d4e5f6071/file"
+          },
+          "folder_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`null` for the library root."
+          },
+          "folder_path": {
+            "type": "string",
+            "description": "Folder path relative to the library (\"\" for the root).",
+            "example": "reactions/dogs"
+          },
+          "height": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "id": {
+            "type": "string",
+            "example": "m_8c1b2a3d4e5f6071"
+          },
+          "mime": {
+            "type": "string",
+            "example": "image/webp"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "ocr_state": {
+            "type": "string",
+            "description": "`pending`, `done`, `failed`, or `manual` (edited by hand; never re-OCR'd).",
+            "example": "pending"
+          },
+          "ocr_text": {
+            "type": "string",
+            "description": "Text found in the image (editable)."
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes."
+          },
+          "source_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TagRef"
+            }
+          },
+          "thumb_url": {
+            "type": "string",
+            "example": "/api/v1/memes/m_8c1b2a3d4e5f6071/thumb"
+          },
+          "times_copied": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "title": {
+            "type": "string",
+            "example": "this is fine"
+          },
+          "trashed_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Set while the meme is in the trash."
+          },
+          "updated_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "width": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "MemePage": {
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Meme"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `cursor` to get the next page; `null` on the last page."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Matches across all pages."
+          }
+        }
+      },
+      "MemePatch": {
+        "type": "object",
+        "description": "Fields to change; omitted fields stay as they are.",
+        "properties": {
+          "favorite": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "folder_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Moves the file. `null` moves it to the library root."
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ocr_text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Corrects the OCR text; the meme is then never re-OCR'd."
+          },
+          "source_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tags": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Replaces the meme's tags (tag ids)."
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Renames the file on disk too.",
+            "example": "this is fine"
+          }
+        }
+      },
+      "NewFolder": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "dogs"
+          },
+          "parent_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Parent folder (default: the library root)."
+          }
+        }
+      },
+      "NewTag": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "color": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`#rrggbb`; default: the next palette color.",
+            "example": "#6750a4"
+          },
+          "name": {
+            "type": "string",
+            "example": "reaction"
           }
         }
       },
@@ -451,6 +1894,69 @@
           "type": "about:blank"
         }
       },
+      "Purged": {
+        "type": "object",
+        "required": [
+          "purged"
+        ],
+        "properties": {
+          "purged": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "ScanReport": {
+        "type": "object",
+        "description": "What a rescan changed.",
+        "required": [
+          "added",
+          "moved",
+          "missing",
+          "restored",
+          "folders_changed",
+          "skipped"
+        ],
+        "properties": {
+          "added": {
+            "type": "integer",
+            "format": "int64",
+            "description": "New files that became memes.",
+            "minimum": 0
+          },
+          "folders_changed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Folders created or removed to match the directories.",
+            "minimum": 0
+          },
+          "missing": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Memes whose file disappeared (now in the trash).",
+            "minimum": 0
+          },
+          "moved": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Memes whose file was moved or renamed.",
+            "minimum": 0
+          },
+          "restored": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Trashed memes whose file reappeared.",
+            "minimum": 0
+          },
+          "skipped": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Files skipped: duplicates of another meme, or not a supported image.",
+            "minimum": 0
+          }
+        }
+      },
       "SessionStatus": {
         "type": "object",
         "required": [
@@ -487,6 +1993,217 @@
             "example": "memeity_3q2-7wX…"
           }
         }
+      },
+      "Settings": {
+        "type": "object",
+        "required": [
+          "default_sort",
+          "trash_retention_days"
+        ],
+        "properties": {
+          "default_sort": {
+            "$ref": "#/components/schemas/Sort",
+            "description": "Order of the library when not searching."
+          },
+          "trash_retention_days": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Days a meme stays in the trash before it's deleted for good.",
+            "example": 30,
+            "maximum": 3650,
+            "minimum": 1
+          }
+        }
+      },
+      "SettingsPatch": {
+        "type": "object",
+        "properties": {
+          "default_sort": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Sort"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "trash_retention_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "maximum": 3650,
+            "minimum": 1
+          }
+        }
+      },
+      "Sort": {
+        "type": "string",
+        "enum": [
+          "relevance",
+          "newest",
+          "oldest",
+          "most_copied",
+          "title"
+        ]
+      },
+      "Tag": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "color",
+          "meme_count"
+        ],
+        "properties": {
+          "color": {
+            "type": "string",
+            "example": "#6750a4"
+          },
+          "id": {
+            "type": "string",
+            "example": "t_1f2e3d4c5b6a7980"
+          },
+          "meme_count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Live memes with this tag."
+          },
+          "name": {
+            "type": "string",
+            "example": "reaction"
+          }
+        }
+      },
+      "TagPatch": {
+        "type": "object",
+        "properties": {
+          "color": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "TagRef": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "color"
+        ],
+        "properties": {
+          "color": {
+            "type": "string",
+            "example": "#6750a4"
+          },
+          "id": {
+            "type": "string",
+            "example": "t_1f2e3d4c5b6a7980"
+          },
+          "name": {
+            "type": "string",
+            "example": "reaction"
+          }
+        }
+      },
+      "TrashedMeme": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Meme"
+          },
+          {
+            "type": "object",
+            "required": [
+              "restorable",
+              "purge_at"
+            ],
+            "properties": {
+              "purge_at": {
+                "type": "integer",
+                "format": "int64",
+                "description": "When it will be deleted for good (Unix seconds)."
+              },
+              "restorable": {
+                "type": "boolean",
+                "description": "False when the file was deleted outside memeity (it comes back only if the same image\nis uploaded or put in the library again)."
+              }
+            }
+          }
+        ]
+      },
+      "UploadForm": {
+        "type": "object",
+        "description": "Multipart form for uploads.",
+        "required": [
+          "file"
+        ],
+        "properties": {
+          "file": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "binary"
+            },
+            "description": "One or more images (PNG, JPEG, WebP; at most 25 MiB each). The file name becomes the\ntitle."
+          },
+          "folder_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Folder to upload into (default: the library root)."
+          }
+        }
+      },
+      "UploadResult": {
+        "type": "object",
+        "required": [
+          "file_name",
+          "status"
+        ],
+        "properties": {
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "file_name": {
+            "type": "string",
+            "description": "The uploaded file's name."
+          },
+          "meme": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Meme"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/UploadStatus"
+          }
+        }
+      },
+      "UploadStatus": {
+        "type": "string",
+        "enum": [
+          "created",
+          "duplicate",
+          "rejected"
+        ]
       }
     },
     "securitySchemes": {
@@ -517,6 +2234,26 @@
     }
   ],
   "tags": [
+    {
+      "name": "memes",
+      "description": "Upload, find, edit and copy memes"
+    },
+    {
+      "name": "folders",
+      "description": "Folders (directories in the library)"
+    },
+    {
+      "name": "tags",
+      "description": "Tags"
+    },
+    {
+      "name": "trash",
+      "description": "Deleted memes"
+    },
+    {
+      "name": "settings",
+      "description": "Instance settings"
+    },
     {
       "name": "auth",
       "description": "Password, sessions and API tokens"
