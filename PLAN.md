@@ -327,7 +327,8 @@ Each milestone is done when its features work through the API, have tests, appea
 Unanswered items use the recommendation.
 
 - **F-DESIGN**: **Material Design 3**, built with [`m3-svelte`](https://www.npmjs.com/package/m3-svelte)
-  (Svelte 5), adopted 2026-12-09. Colors are generated from one seed (`web/scripts/theme.js`
+  (Svelte 5), adopted 2026-12-09. Colors are generated from one seed, dark blue `#1e3a8a`
+  (2026-12-12), with the FIDELITY variant so the navy stays saturated (`web/scripts/theme.js`
   → `web/src/theme.css`, `npm run theme`). Use m3-svelte components where one exists; pieces
   it lacks (navigation drawer, top app bar, search bar, the meme viewer) are hand-built from
   its tokens and `m3-layer`. UI font: Google Sans Flex (OFL), bundled from npm, so nothing

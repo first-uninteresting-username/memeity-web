@@ -3,13 +3,13 @@
 import { DynamicScheme, Hct, Variant } from '@ktibow/material-color-utilities-nightly';
 import { colors, genCSS } from 'm3-svelte/etc/colors';
 
-/** M3's baseline violet. */
-const SEED = 0xff6750a4;
+/** Dark blue (navy). */
+const SEED = 0xff1e3a8a;
 
 const scheme = (isDark) =>
 	new DynamicScheme({
 		sourceColorHct: Hct.fromInt(SEED),
-		variant: Variant.TONAL_SPOT,
+		variant: Variant.FIDELITY,
 		contrastLevel: 0,
 		isDark,
 		specVersion: '2025'
