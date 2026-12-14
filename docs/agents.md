@@ -52,8 +52,9 @@ curl -u :PASSWORD 'https://memes.example.com/api/v1/memes?q=too%20slow%20%23reac
 ```
 
 Other filters: `folder=<id>|root` (`&subfolders=true` to include subfolders), `tag=<id>`
-(repeatable), `favorite=true`. Sort with `sort=relevance|newest|oldest|most_copied|title`.
-Page with `limit` (≤ 200) and the returned `next_cursor`.
+(repeatable), `favorite=true`. Sort with `sort=relevance|newest|oldest|most_copied|title|random`.
+Page with `limit` (≤ 200) and the returned `next_cursor`. `sort=random` shuffles; its
+`next_cursor` keeps the same shuffle, and `seed=<number>` picks a repeatable one.
 
 ## Get the image
 

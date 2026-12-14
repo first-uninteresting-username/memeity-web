@@ -1956,6 +1956,17 @@
             }
           },
           {
+            "name": "seed",
+            "in": "query",
+            "description": "With `sort=random`: the shuffle to use (the same seed gives the same order). Omit for\na new one; `next_cursor` keeps it.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          },
+          {
             "name": "cursor",
             "in": "query",
             "description": "From the previous page's `next_cursor`.",
@@ -5394,7 +5405,8 @@
           "newest",
           "oldest",
           "most_copied",
-          "title"
+          "title",
+          "random"
         ]
       },
       "Stroke": {

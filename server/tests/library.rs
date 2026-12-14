@@ -389,6 +389,54 @@ async fn tags_and_search() {
     .await;
     assert_eq!(l.search("favorite=true").await, ["drake"]);
 
+    // Random order: pages from the cursor keep one shuffle and cover every match once.
+    let ids = |page: &Value| -> Vec<String> {
+        page["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| m["id"].as_str().unwrap().to_string())
+            .collect()
+    };
+    let first = l
+        .call(Method::GET, "/api/v1/memes?sort=random&limit=2", None)
+        .await
+        .body;
+    assert_eq!(first["total"], 3);
+    let next = first["next_cursor"].as_str().unwrap();
+    let rest = l
+        .call(
+            Method::GET,
+            &format!("/api/v1/memes?sort=random&limit=2&cursor={next}"),
+            None,
+        )
+        .await
+        .body;
+    assert_eq!(rest["next_cursor"], Value::Null);
+    let mut all = [ids(&first), ids(&rest)].concat();
+    all.sort();
+    let mut expected = vec![drake.clone(), cat.clone(), _brain.clone()];
+    expected.sort();
+    assert_eq!(all, expected);
+    // The same seed gives the same order; filters still apply.
+    let mut orders = std::collections::HashMap::new();
+    for seed in [7, 7, 1, 2, 3, 4, 5, 6, 8, 9] {
+        let order = ids(&l
+            .call(
+                Method::GET,
+                &format!("/api/v1/memes?sort=random&seed={seed}"),
+                None,
+            )
+            .await
+            .body);
+        assert_eq!(orders.entry(seed).or_insert_with(|| order.clone()), &order);
+    }
+    let orders: std::collections::HashSet<_> = orders.into_values().collect();
+    assert!(orders.len() > 1, "9 seeds gave one order");
+    assert_eq!(l.search("favorite=true&sort=random").await, ["drake"]);
+    let bad = l.call(Method::GET, "/api/v1/memes?cursor=bm9wZQ", None).await;
+    assert_eq!(bad.status, StatusCode::BAD_REQUEST);
+
     // Default sort is a setting.
     let s = l
         .call(

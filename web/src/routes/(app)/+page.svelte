@@ -38,17 +38,17 @@
 	};
 	let sentinel: HTMLElement;
 
-	const heading = $derived(
-		fav
-			? 'Favorites'
-			: tag
-				? `#${lib.tags.find((t) => t.id === tag)?.name ?? 'tag'}`
-				: folder
-					? lib.folderName(folder)
-					: q
-						? 'Search'
-						: 'All memes'
-	);
+	const heading = $derived(lib.viewName(params));
+
+	/** The same view as a swipeable feed, shuffled. */
+	const feedHref = $derived.by(() => {
+		const u = new URLSearchParams();
+		for (const k of ['q', 'folder', 'tag', 'fav']) {
+			const v = params.get(k);
+			if (v) u.set(k, v);
+		}
+		return `/feed${u.size ? `?${u}` : ''}`;
+	});
 
 	function query(extra: Record<string, string | null>) {
 		const u = new URL(page.url.href);
@@ -213,7 +213,8 @@
 		{ text: 'Newest', value: 'newest' },
 		{ text: 'Oldest', value: 'oldest' },
 		{ text: 'Most copied', value: 'most_copied' },
-		{ text: 'Title', value: 'title' }
+		{ text: 'Title', value: 'title' },
+		{ text: 'Shuffled', value: 'random' }
 	]);
 	const moveOptions = $derived([
 		{ text: 'Move to…', value: '' },
@@ -243,6 +244,9 @@
 		<span class="visually-hidden">Search memes</span>
 		<input type="search" placeholder="Search text, titles, #tags" bind:value={search} oninput={onSearch} />
 	</label>
+	<Button variant="text" iconType="full" aria-label="Scroll through these memes" title="Scroll through these memes, shuffled" disabled={!total} onclick={() => goto(feedHref)}>
+		<Icon icon={icons.feed} />
+	</Button>
 	<Button variant="text" iconType="full" aria-label="Import from a link" title="Import from a link (X, Reddit, Bluesky, Imgur)" onclick={() => (linkOpen = true)}>
 		<Icon icon={icons.link} />
 	</Button>

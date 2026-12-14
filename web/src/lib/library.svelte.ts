@@ -72,6 +72,17 @@ class Library {
 		return this.folders.find((f) => f.id === id)?.path ?? 'Library';
 	}
 
+	/** The name of a library view (`fav`, `tag`, `folder`, `q` in the URL). */
+	viewName(params: { get(key: string): string | null }) {
+		const tag = params.get('tag');
+		const folder = params.get('folder');
+		if (params.get('fav') === '1') return 'Favorites';
+		if (tag) return `#${this.tags.find((t) => t.id === tag)?.name ?? 'tag'}`;
+		if (folder) return this.folderName(folder);
+		if (params.get('q')) return 'Search';
+		return 'All memes';
+	}
+
 	/** Uploads files into a folder and reports the outcome in the snackbar. */
 	async upload(files: File[], folderId: string | null) {
 		const images = files.filter((f) => f.size > 0);

@@ -54,6 +54,8 @@ import alignRightIcon from '@ktibow/iconset-material-symbols/format-align-right'
 import templateIcon from '@ktibow/iconset-material-symbols/space-dashboard-outline';
 import shareIcon from '@ktibow/iconset-material-symbols/share-outline';
 import linkIcon from '@ktibow/iconset-material-symbols/link';
+import feedIcon from '@ktibow/iconset-material-symbols/swipe-vertical';
+import notesIcon from '@ktibow/iconset-material-symbols/edit-note-outline';
 
 export const icons = {
 	add,
@@ -109,4 +111,6 @@ export const icons = {
 	template: templateIcon,
 	share: shareIcon,
 	link: linkIcon,
+	feed: feedIcon,
+	notes: notesIcon
 };

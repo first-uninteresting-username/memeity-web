@@ -32,7 +32,8 @@ stay cheap at that size. Simple beats clever.
 | Folders | Nested folders that mirror a real folder tree on disk (§4). |
 | Tags | Color-coded, bulk tag/untag, `#tag` in the query. |
 | Metadata | Title, folder, tags, OCR text (user-editable), source URL, notes, favorite, times copied, date added. |
-| Search | Title + tags + OCR text + notes in an SQLite FTS5 **trigram** index: every word or "phrase" must match as a substring (tolerates OCR gluing words, allows partial words); `#tag` filters; words under 3 characters fall back to `LIKE`. Result order: relevance (bm25), newest, oldest, most copied, or title; default order is a setting. |
+| Search | Title + tags + OCR text + notes in an SQLite FTS5 **trigram** index: every word or "phrase" must match as a substring (tolerates OCR gluing words, allows partial words); `#tag` filters; words under 3 characters fall back to `LIKE`. Result order: relevance (bm25), newest, oldest, most copied, title, or random (seeded shuffle; the cursor keeps the seed so pages don't repeat); default order is a setting. |
+| Feed | Any library view (all memes, favorites, a folder, a tag, a search) as a full-screen vertical feed, one meme per screen, shuffled (`sort=random`). Each meme can be favorited (button or double-tap), shared (link), copied, and given notes. |
 | OCR | English only. Runs on the server, once per image. Manual corrections win over re-OCR. |
 | Trash | Deleted memes go to trash; restore or purge; auto-purge after N days (configurable, default 30). |
 | Share links | Public read-only link per meme. Every link has an expiry chosen at creation (`expires_in` seconds, 1 minute to 1 year, default 7 days) and can also be revoked early. Expired links return 410 for 30 days, then are deleted. Revoked links, and memes in the trash, return 404. Copying is the primary action, sharing is secondary. |
@@ -143,7 +144,7 @@ POST   /auth/login   POST /auth/logout   GET/POST/DELETE /auth/tokens
 # library
 POST   /memes                      upload (multipart, many files, optional folder)
 POST   /memes/import               {url} → X/Reddit/Bluesky/Imgur post images
-GET    /memes                      ?q=&folder=&tags=&favorite=&sort=&cursor=
+GET    /memes                      ?q=&folder=&tags=&favorite=&sort=&seed=&cursor=
 GET    /memes/{id}                 metadata, OCR text, tags, processing state
 PATCH  /memes/{id}                 title, folder, tags, ocr_text, notes, favorite, source_url
 POST   /memes/{id}/copied          increment "times copied" (feeds sort=most_copied)

@@ -153,7 +153,8 @@ pub struct SearchParams {
     tag_id: Option<String>,
     /// Only favorites.
     favorite: Option<bool>,
-    /// relevance, newest, oldest, most_copied or title.
+    /// relevance, newest, oldest, most_copied, title or random (pages from `cursor` keep
+    /// the shuffle).
     sort: Option<String>,
     /// 1–200, default 20.
     limit: Option<u32>,
