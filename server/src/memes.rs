@@ -264,6 +264,8 @@ pub enum Sort {
     Oldest,
     MostCopied,
     Title,
+    /// Shuffled. Pages from `next_cursor` continue the same shuffle; `seed` picks one.
+    Random,
 }
 
 #[derive(Deserialize, IntoParams)]
@@ -285,6 +287,9 @@ pub struct ListParams {
     favorite: Option<bool>,
     /// Default: `relevance` when searching, else the `default_sort` setting.
     sort: Option<Sort>,
+    /// With `sort=random`: the shuffle to use (the same seed gives the same order). Omit for
+    /// a new one; `next_cursor` keeps it.
+    seed: Option<u64>,
     /// From the previous page's `next_cursor`.
     cursor: Option<String>,
     /// Page size, 1–200 (default 60).
@@ -311,7 +316,7 @@ pub async fn list(
     let query = search::parse(p.q.as_deref().unwrap_or(""));
     let uses_fts = query.terms.iter().any(|t| t.chars().count() >= 3);
     let limit = p.limit.unwrap_or(60).clamp(1, 200) as i64;
-    let offset = cursor::decode(p.cursor.as_deref())?;
+    let (offset, cursor_seed) = cursor::decode_seeded(p.cursor.as_deref())?;
     let folder_path = match p.folder.as_deref() {
         None | Some("root") => None,
         Some(id) => Some(state.library.folder_path(Some(id)).await?),
@@ -363,6 +368,38 @@ pub async fn list(
         None if uses_fts => Sort::Relevance,
         None => settings::load_settings(&state.db).await?.default_sort,
     };
+    if sort == Sort::Random {
+        // Shuffle every match (cheap at < 1k memes), then load one page of it.
+        let seed = cursor_seed.or(p.seed).unwrap_or_else(rand::random);
+        let mut qb = QueryBuilder::<Sqlite>::new("SELECT m.id");
+        filters(&mut qb);
+        qb.push(" ORDER BY m.id");
+        let mut ids: Vec<String> = qb.build_query_scalar().fetch_all(&state.db).await?;
+        shuffle(&mut ids, seed);
+        let total = ids.len() as i64;
+        let page: Vec<String> = ids
+            .into_iter()
+            .skip(offset as usize)
+            .take(limit as usize)
+            .collect();
+        let mut qb = QueryBuilder::<Sqlite>::new("SELECT * FROM memes WHERE id IN (");
+        let mut list = qb.separated(", ");
+        for id in &page {
+            list.push_bind(id.clone());
+        }
+        qb.push(")");
+        let mut rows: Vec<MemeRow> = if page.is_empty() {
+            Vec::new()
+        } else {
+            qb.build_query_as().fetch_all(&state.db).await?
+        };
+        rows.sort_by_key(|r| page.iter().position(|id| *id == r.id));
+        return Ok(Json(MemePage {
+            items: load(&state, rows).await?,
+            next_cursor: cursor::next_seeded(offset, limit, total, Some(seed)),
+            total,
+        }));
+    }
     let mut qb = QueryBuilder::<Sqlite>::new("SELECT m.*");
     filters(&mut qb);
     qb.push(match sort {
@@ -373,6 +410,7 @@ pub async fn list(
         Sort::Oldest => " ORDER BY m.created_at ASC, m.id",
         Sort::MostCopied => " ORDER BY m.times_copied DESC, m.created_at DESC, m.id",
         Sort::Title => " ORDER BY m.title COLLATE NOCASE, m.id",
+        Sort::Random => unreachable!(),
     });
     qb.push(" LIMIT ")
         .push_bind(limit)
@@ -385,6 +423,22 @@ pub async fn list(
         next_cursor,
         total,
     }))
+}
+
+/// Fisher–Yates with a seeded SplitMix64, so the same seed always gives the same order.
+fn shuffle<T>(items: &mut [T], seed: u64) {
+    let mut state = seed;
+    let mut next = || {
+        state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = state;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    };
+    for i in (1..items.len()).rev() {
+        let j = (next() % (i as u64 + 1)) as usize;
+        items.swap(i, j);
+    }
 }
 
 // ---------------------------------------------------------------------------------------

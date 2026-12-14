@@ -27,7 +27,8 @@
 		{ text: 'Newest first', value: 'newest' },
 		{ text: 'Oldest first', value: 'oldest' },
 		{ text: 'Most copied', value: 'most_copied' },
-		{ text: 'Title', value: 'title' }
+		{ text: 'Title', value: 'title' },
+		{ text: 'Shuffled', value: 'random' }
 	];
 
 	onMount(async () => {
